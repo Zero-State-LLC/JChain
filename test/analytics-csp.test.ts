@@ -104,9 +104,13 @@ describe("Privacy draft", () => {
     expect(html).not.toContain("analytics trackers");
     expect(html).toContain("We use no advertising trackers.");
     expect(html).toContain("<strong>Analytics.</strong> The Service uses Cloudflare Web Analytics, a cookieless, privacy-focused analytics service from Cloudflare, Inc.");
-    expect(html).toContain("(pages viewed, referrer, browser and device type, country, and performance timings)");
+    // The beacon sends per-page-view data; Cloudflare derives the rest from the request (RUM beacon docs).
+    expect(html).toContain("the beacon reports data about each page view (the page address, referrer, and performance measurements) to Cloudflare");
+    expect(html).not.toContain("aggregate visit data");
     expect(html).toContain("cloudflareinsights.com");
     expect(html).toContain("It sets no cookies and builds no cross-site profiles.");
+    expect(html).toContain("Cloudflare works out the browser, operating system, device type, and country from each beacon request and then discards the IP address.");
+    expect(html).toContain("Turnstile, Email Sending, Web Analytics) and processes data for us.");
     expect(html).toContain('<a href="https://www.cloudflare.com/privacypolicy/">Cloudflare&#39;s privacy policy</a>');
     // The other drafts are unchanged.
     expect(await (await call("/terms")).text()).toContain("Version <code>2026-10-23-draft</code>");
