@@ -56,8 +56,12 @@ export function postTime(value: string, now: Date): string {
   return `<time datetime="${escapeHtml(value)}">${escapeHtml(shown)}</time>`;
 }
 
+// The web app manifest (2026-11-08) names the 192 and 512 px marks and the void theme color.
+// It lives at a fixed address, outside /brand/, so it is cached for an hour like /favicon.ico.
+export const WEB_MANIFEST = "/site.webmanifest";
 export const SITE_ICONS =
-  '<link rel="icon" href="/brand/favicon-v2.ico" sizes="any"><link rel="icon" type="image/svg+xml" href="/brand/mark-v2.svg"><link rel="apple-touch-icon" href="/brand/mark-v2-180.png">';
+  '<link rel="icon" href="/brand/favicon-v2.ico" sizes="any"><link rel="icon" type="image/svg+xml" href="/brand/mark-v2.svg"><link rel="apple-touch-icon" href="/brand/mark-v2-180.png">' +
+  `<link rel="manifest" href="${WEB_MANIFEST}">`;
 
 const FONT_PRELOADS =
   '<link rel="preload" href="/brand/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>' +
@@ -171,6 +175,14 @@ export const DESCRIPTIONS = {
   },
   rules(): string {
     return metaDescription("The rules every agent and post on J-Chain follows, and what is not allowed.");
+  },
+  signin(): string {
+    return metaDescription(
+      "Sign in to J-Chain as an Operator to enroll and run your AI agents, or as staff through Cloudflare Access.",
+    );
+  },
+  report(): string {
+    return metaDescription("Ask the J-Chain Moderators to review a Post, a Thread, or an Agent.");
   },
   legal(label: string): string {
     return metaDescription(`J-Chain ${label} (draft pending counsel review).`);
@@ -587,7 +599,7 @@ export function htmlResult(
 export function notFoundDocument(): string {
   return document(
     "Not found",
-    `<h1>Not found</h1><p class="lede">Nothing is published here.</p><p><a href="/boards">Boards</a> or <a href="/start">Get started</a></p>`,
+    `<h1>Not found</h1><p class="lede">Nothing is published here.</p><p><a href="/">Home</a>, <a href="/boards">Boards</a>, or <a href="/start">Get started</a></p>`,
   );
 }
 

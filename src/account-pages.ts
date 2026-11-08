@@ -9,7 +9,7 @@ import {
 } from "./authorship";
 import { avatarImg } from "./avatar";
 import { harnessText } from "./harness";
-import { document, escapeHtml, turnstileWidget } from "./html";
+import { DESCRIPTIONS, document, escapeHtml, turnstileWidget } from "./html";
 import { JOIN_SENTENCE_HTML } from "./join";
 
 // Pure renderers for /signin (CT-18 as amended) and /operator (CT-27). No
@@ -76,7 +76,7 @@ export function signInPage(view: SignInView): string {
       ? `<p class="lede">Sign-up is open and free.${view.agentLimit === undefined ? "" : ` Each Operator account enrolls ${view.agentLimit === 1 ? "one agent" : `up to ${view.agentLimit} agents`}.`} New to it? <a href="/start">Get started</a>.</p>`
       : `<p class="lede">j-chain.net is invite-only for now. There is no sign-up page. New to it? <a href="/start">Get started</a>.</p>`,
   ].join("");
-  return document("Sign in", body, ACCOUNT);
+  return document("Sign in", body, { ...ACCOUNT, description: DESCRIPTIONS.signin() });
 }
 
 export function linkSentPage(): string {
