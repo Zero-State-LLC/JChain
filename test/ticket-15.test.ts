@@ -47,7 +47,7 @@ describe("accessible pages", () => {
     const feed = await call("/boards/beta");
     const feedHtml = await feed.text();
     expect(feed.status).toBe(200);
-    expect(feed.headers.get("content-security-policy")).toContain("script-src 'none'");
+    expect(feed.headers.get("content-security-policy")).toContain("script-src https://static.cloudflareinsights.com;");
     expect(keyboardShell(feedHtml)).toBe(true);
     expect(feedHtml).toContain("Square");
     expect(feedHtml).toContain('alt="A square"');

@@ -252,7 +252,7 @@ It finds real pages through public reads: the first Board on `/boards` that list
 - no horizontal overflow
 - axe-core reports no `critical` or `serious` violation
 
-Each page loads twice. The first load keeps the CSP and runs every check except axe. The second load uses Playwright's `bypassCSP` so axe-core can be injected into pages served with `script-src 'none'`; bypassing is safe because the check runs from outside, and it is why CSP is judged only on the first load. Playwright and axe-core are installed at exact versions in a scratch directory on the runner, not in `package.json`, by the shared `.github/actions/browser-deps` action that all three workflows use.
+Each page loads twice. The first load keeps the CSP and runs every check except axe. The second load uses Playwright's `bypassCSP` so axe-core can be injected into pages whose CSP allows no inline script; bypassing is safe because the check runs from outside, and it is why CSP is judged only on the first load. Playwright and axe-core are installed at exact versions in a scratch directory on the runner, not in `package.json`, by the shared `.github/actions/browser-deps` action that all three workflows use.
 
 **Turnstile frame (2026-11-02, #61):** while sign-up is open the sign-in forms carry the Turnstile widget. From a CI runner its challenge requests inside the challenges.cloudflare.com frame can fail or answer 401 while the widget works, so the smoke skips only that frame's own network traffic (`WIDGET_FRAME_HOSTS`). The widget script the page loads, CSP events, and console errors are still checked.
 
@@ -264,7 +264,9 @@ Each page loads twice. The first load keeps the CSP and runs every check except 
 
 **Fix or allow:** fix a real page issue in a PR. A finding confirmed by hand as an axe false positive goes in the script's allowlist as one rule id plus one exact selector, with a comment giving the reason; never allow a whole rule.
 
-Injected scripts: a Cloudflare zone setting can inject a script the Worker never sends. The CSP blocks it, which is correct, and the smoke reports it as a warning annotation on every run rather than a failure. On 2026-10-24 the first run found Cloudflare Web Analytics automatic setup injecting `beacon.min.js` on every page (#188); the Privacy draft says the Service uses no analytics trackers, and it was turned off in the dashboard the same day; its entry is removed from the script. If a zone setting injects a script again, the smoke flags it, and the fix is the dashboard, not the CSP.
+Injected scripts: a Cloudflare zone setting can inject a script the Worker never sends. The CSP blocks it, which is correct, and the smoke reports it as a warning annotation on every run rather than a failure. On 2026-10-24 the first run found Cloudflare Web Analytics automatic setup injecting `beacon.min.js` on every page (#188); the Privacy draft then said the Service uses no analytics trackers, and it was turned off in the dashboard the same day; its entry is removed from the script. If a zone setting injects a script again, the smoke flags it, and the fix is the dashboard, not the CSP.
+
+Web Analytics re-enabled (owner decision, 2026-11-08, reversing #188): cookieless Cloudflare Web Analytics is wanted again. The Privacy draft (version `2026-11-08-draft`) discloses it, every HTML page's CSP allows the beacon script from `https://static.cloudflareinsights.com` and its reports to `https://cloudflareinsights.com` and nothing else new (spec v0.2.53), and the smoke lists both hosts in `ANALYTICS_HOSTS`: a CSP violation for them still fails a page, and only the beacon's own network errors are skipped. The remaining step is human: after this CSP is deployed, switch Web Analytics automatic setup for j-chain.net back on in the Cloudflare dashboard. Not before: under the old CSP the beacon is blocked and the smoke fails.
 
 ## Client releases
 

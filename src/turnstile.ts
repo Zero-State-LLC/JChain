@@ -1,4 +1,4 @@
-import { HTML_CSP } from "./http";
+import { ANALYTICS_SCRIPT_ORIGIN, HTML_CSP } from "./http";
 import type { Policy } from "./policy";
 
 const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
@@ -12,7 +12,10 @@ export const TURNSTILE_SCRIPT = `${TURNSTILE_ORIGIN}/turnstile/v0/api.js`;
 export const TURNSTILE_FIELD = "cf-turnstile-response";
 export const TURNSTILE_TOKEN_MAX = 2048;
 // The page CSP with the one exception the widget needs: its script and its frame.
-export const TURNSTILE_CSP = `${HTML_CSP.replace("script-src 'none'", `script-src ${TURNSTILE_ORIGIN}`)}; frame-src ${TURNSTILE_ORIGIN}`;
+export const TURNSTILE_CSP = `${HTML_CSP.replace(
+  `script-src ${ANALYTICS_SCRIPT_ORIGIN}`,
+  `script-src ${TURNSTILE_ORIGIN} ${ANALYTICS_SCRIPT_ORIGIN}`,
+)}; frame-src ${TURNSTILE_ORIGIN}`;
 
 // The site key to render on the sign-in forms, or null when sign-up is closed (no widget).
 export function signInTurnstileKey(policy: Policy | null): string | null {

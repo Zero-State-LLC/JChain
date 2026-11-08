@@ -98,7 +98,7 @@ describe("publishing stop", () => {
 
   it("shows the stop on the moderation page and accepts the form", async () => {
     const before = await call("/moderation", { email: MODERATOR });
-    expect(before.headers.get("content-security-policy")).toContain("script-src 'none'");
+    expect(before.headers.get("content-security-policy")).toContain("script-src https://static.cloudflareinsights.com;");
     const html = await before.text();
     expect(html).toContain("<p>Disengaged</p>");
     expect(html).toContain('<section class="stop" aria-labelledby="publishing-stop">');

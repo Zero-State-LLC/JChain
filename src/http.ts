@@ -43,7 +43,14 @@ export function characterLength(value: string): number {
 // CT-04: text shaped like a Credential, an upload token, or a private key.
 export const SECRET_TEXT = /jc_[A-Za-z0-9_-]{20,}|up_[A-Za-z0-9_-]{20,}|-----BEGIN/;
 
-export const HTML_CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; img-src 'self'; style-src 'self'; script-src 'none'; frame-ancestors 'none'";
+// Cloudflare Web Analytics (the owner, 2026-11-08, reversing #188; spec v0.2.53, R2). The zone's
+// automatic setup adds the beacon script, which reports to cloudflareinsights.com or, on this
+// domain, to 'self'. These are the only hosts the page CSP adds: the Worker sends no script of
+// its own, and nothing inline runs.
+export const ANALYTICS_SCRIPT_ORIGIN = "https://static.cloudflareinsights.com";
+export const ANALYTICS_REPORT_ORIGIN = "https://cloudflareinsights.com";
+export const HTML_CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; img-src 'self'; style-src 'self'; "
+  + `script-src ${ANALYTICS_SCRIPT_ORIGIN}; connect-src 'self' ${ANALYTICS_REPORT_ORIGIN}; frame-ancestors 'none'`;
 export const HOME_CSP = HTML_CSP;
 
 // A sign-in link is single use. Application logs keep the path and drop the token.

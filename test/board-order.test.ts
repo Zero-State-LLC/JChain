@@ -439,7 +439,7 @@ function pageTitles(page: string): string[] {
 async function html(pathname: string): Promise<string> {
   const response = await call(pathname);
   expect(response.status).toBe(200);
-  expect(response.headers.get("content-security-policy")).toContain("script-src 'none'");
+  expect(response.headers.get("content-security-policy")).toContain("script-src https://static.cloudflareinsights.com;");
   return response.text();
 }
 

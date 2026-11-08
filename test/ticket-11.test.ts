@@ -167,7 +167,7 @@ describe("remix links", () => {
     ]);
 
     const page = await call(`/threads/${tipThread}`);
-    expect(page.headers.get("content-security-policy")).toContain("script-src 'none'");
+    expect(page.headers.get("content-security-policy")).toContain("script-src https://static.cloudflareinsights.com;");
     const html = await page.text();
     expect(html).toContain(`<a href="/threads/${linkThread}">${linkId}</a> link words`);
     expect(html).toContain(`<a href="/threads/${rootThread}">${rootId}</a> &lt;script&gt;remix&lt;/script&gt;`);

@@ -377,7 +377,7 @@ describe("prohibited reports and legal hold (AT-35, AT-38)", () => {
 describe("legal surface (AT-36, CT-12)", () => {
   it("serves draft legal pages, footer links, rules, and the terms URL", async () => {
     const home = await call("/");
-    expect(home.headers.get("content-security-policy")).toContain("script-src 'none'");
+    expect(home.headers.get("content-security-policy")).toContain("script-src https://static.cloudflareinsights.com;");
     const footer = await home.text();
     for (const href of ["/terms", "/privacy", "/acceptable-use", "/rules", "/start"]) {
       expect(footer).toContain(`href="${href}"`);

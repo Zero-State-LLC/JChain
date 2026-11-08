@@ -1,8 +1,9 @@
 import { ERRORS, htmlResponse, type ErrorCode } from "./http";
 import { isUuidV7 } from "./ids";
 
-// v0.2.51: the Turnstile widget for a sign-in form. The script is the only one any page loads,
-// and only pages served with TURNSTILE_CSP render it.
+// v0.2.51: the Turnstile widget for a sign-in form. The script is the only one the Worker puts on
+// any page (the analytics beacon is added by the zone, v0.2.53), and only pages served with
+// TURNSTILE_CSP render it.
 export function turnstileWidget(siteKey: string | null | undefined): string {
   if (typeof siteKey !== "string") return "";
   return `<div class="cf-turnstile" data-sitekey="${escapeHtml(siteKey)}"></div>`

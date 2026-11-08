@@ -16,7 +16,7 @@
 //    `securitypolicyviolation` events, stylesheets, the body background, images after scrolling
 //    to the bottom, and horizontal overflow.
 // 2. An audit context with Playwright's `bypassCSP: true`, so axe-core can be injected with
-//    `page.addScriptTag({ content })` into pages served with `script-src 'none'`. Bypassing the
+//    `page.addScriptTag({ content })` into pages whose CSP allows no inline script. Bypassing the
 //    CSP would hide violations, which is why the CSP checks run in the strict context only.
 //
 // One `ok` or `FAIL` line per page and viewport; a JSON summary (`--out`); exit 1 on any FAIL.
@@ -53,7 +53,24 @@ export const INJECTED_HOSTS = [
   // 2026-10-24: Cloudflare Web Analytics automatic setup (static.cloudflareinsights.com) was
   // turned off in the dashboard (#188), so its entry is gone. Add an entry only for a script a
   // zone setting injects that cannot be turned off at once, with a date and an issue.
+  // 2026-11-08: the owner re-enabled Cloudflare Web Analytics, reversing #188. Its beacon is now
+  // expected and allowed by the page CSP, so it is listed in ANALYTICS_HOSTS, not here.
 ];
+
+// Expected analytics hosts (owner decision, 2026-11-08, reversing #188). Cloudflare Web Analytics
+// automatic setup adds its beacon script from static.cloudflareinsights.com, and the beacon reports
+// to cloudflareinsights.com. The page CSP allows exactly these two hosts, so a CSP violation still
+// fails the page. The beacon's own network traffic (a slow, blocked, or failed report) is not ours
+// to judge, so it is skipped like the Turnstile frame's.
+export const ANALYTICS_HOSTS = ["static.cloudflareinsights.com", "cloudflareinsights.com"];
+
+export function analyticsUrl(url) {
+  try {
+    return ANALYTICS_HOSTS.includes(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
 
 // Third-party widget frames whose own network traffic is not ours to judge. 2026-11-02 (#61):
 // the Turnstile widget on the sign-in forms runs in a frame on challenges.cloudflare.com, and from
@@ -402,7 +419,7 @@ async function strictChecks(context, base, target, expectedBackground) {
   });
   page.on("pageerror", (error) => reasons.add(`page error: ${String(error?.message ?? error).slice(0, 300)}`));
   page.on("requestfailed", (request) => {
-    if (fromWidgetFrame(request)) return;
+    if (fromWidgetFrame(request) || analyticsUrl(request.url())) return;
     const failure = request.failure()?.errorText ?? "failed";
     if (failure.includes("ERR_ABORTED")) return;
     broken.add(shortUrl(base, request.url()));
@@ -411,7 +428,7 @@ async function strictChecks(context, base, target, expectedBackground) {
   page.on("response", (response) => {
     const request = response.request();
     if (request.isNavigationRequest() && request.frame() === page.mainFrame()) return;
-    if (fromWidgetFrame(request)) return;
+    if (fromWidgetFrame(request) || analyticsUrl(request.url())) return;
     if (response.status() >= 400) {
       broken.add(shortUrl(base, response.url()));
       reasons.add(`${request.resourceType()} ${shortUrl(base, response.url())} returned ${response.status()}`);

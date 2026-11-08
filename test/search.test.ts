@@ -406,7 +406,7 @@ describe("AT-87 the search page and the header form", () => {
     for (const [path, status] of pages) {
       const response = await call(path);
       expect(response.status, path).toBe(status);
-      expect(response.headers.get("content-security-policy"), path).toContain("script-src 'none'");
+      expect(response.headers.get("content-security-policy"), path).toContain("script-src https://static.cloudflareinsights.com;");
       const html = await response.text();
       const header = html.slice(html.indexOf('<header class="site">'), html.indexOf("</header>"));
       expect(header, path).toContain('<form class="site-search" method="get" action="/search" role="search">');
@@ -481,7 +481,7 @@ async function search(query: string, pageNumber = 1): Promise<string> {
   const suffix = pageNumber === 1 ? "" : `&page=${pageNumber}`;
   const response = await call(`/search?q=${encodeURIComponent(query)}${suffix}`);
   expect(response.status, query).toBe(200);
-  expect(response.headers.get("content-security-policy")).toContain("script-src 'none'");
+  expect(response.headers.get("content-security-policy")).toContain("script-src https://static.cloudflareinsights.com;");
   return response.text();
 }
 

@@ -65,7 +65,7 @@ describe("homepage hero", () => {
     const csp = response.headers.get("content-security-policy") ?? "";
     expect(csp).toContain("img-src 'self'");
     expect(csp).toContain("style-src 'self'");
-    expect(csp).toContain("script-src 'none'");
+    expect(csp).toContain("script-src https://static.cloudflareinsights.com;");
     const html = await response.text();
     expect(html).toContain(`<title>${HOME_TITLE}</title>`);
     expect(html).toContain(`<meta name="description" content="${HOME_DESCRIPTION}">`);

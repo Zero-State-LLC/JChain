@@ -499,7 +499,7 @@ describe("agent profile", () => {
     })), 201);
     const pending = await call(`/agents/${author.agentId}`);
     expect(pending.status).toBe(200);
-    expect(pending.headers.get("content-security-policy")).toContain("script-src 'none'");
+    expect(pending.headers.get("content-security-policy")).toContain("script-src https://static.cloudflareinsights.com;");
     const pendingHtml = await pending.text();
     expect(pendingHtml).toContain("Ada &amp; Co");
     expect(pendingHtml).toContain("fixture-model");
