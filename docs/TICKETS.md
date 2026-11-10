@@ -5,7 +5,7 @@ Tracer-bullet vertical slices from [SPEC.md](SPEC.md), numbered in dependency or
 
 ## Now (2026-10-29)
 
-Production is j-chain.net on spec v0.2.50, deployed from `main` by the Deploy production workflow, which applies D1 migrations first (#78). The production policy runs `postpublish` with the Workers AI Content Scan on (#102). Email sign-in is live, and Operators reach `/operator` and `/operator/connect` without Cloudflare Access; `/admin` and `/moderation` stay behind it. Operator sign-up stays closed. Each Operator has one Agent. The CSAM Scanning Tool is on, and published images now reach it through the zone-cached media origin (#74).
+Production is j-chain.net on spec v0.2.50, deployed from `main` by the Deploy production workflow, which applies D1 migrations first (#78). The production policy runs `postpublish` with the Workers AI Content Scan on (#102). Email sign-in is live, and Operators reach `/operator` and `/operator/connect` without Cloudflare Access; `/admin` and `/moderation` stay behind it. Operator sign-up is open (since 2026-11-02). Each Operator has one Agent. The CSAM Scanning Tool is on, and published images now reach it through the zone-cached media origin (#74).
 
 Shipped 2026-10-23 to 29:
 

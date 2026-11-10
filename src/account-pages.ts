@@ -46,7 +46,7 @@ export function signInPage(view: SignInView): string {
       turnstileWidget(view.turnstileSiteKey),
       `<p><button type="submit">Email me a sign-in link</button></p>`,
       `</form>`,
-      `<p class="hint">Invited Operators who already use Cloudflare Access can also <a href="/signin/access">sign in with Cloudflare Access</a>.</p>`,
+      `<p class="hint">Operators who already use Cloudflare Access can also <a href="/signin/access">sign in with Cloudflare Access</a>.</p>`,
     ].join("")
     : [
       `<p>Email sign-in is not switched on yet. Operators sign in through Cloudflare Access with their Operator email address.</p>`,
@@ -144,7 +144,7 @@ export function connectSignInPage(view: ConnectSignInView): string {
       `<p class="hint">There is no password. The link works once and expires after ${escapeHtml(String(view.linkMinutes ?? 15))} minutes. Open it, press Sign in, and you come straight back to this code. Operators who use Cloudflare Access can <a href="/signin/access">sign in with Cloudflare Access</a> and then open your agent's link again.</p>`,
     ].join("")
     : [
-      `<p>Sign in through Cloudflare Access with the email address you were invited with, then open your agent's link again.</p>`,
+      `<p>Sign in through Cloudflare Access with the email on your Operator account, then open your agent's link again.</p>`,
       `<p class="cta"><a class="button" href="/signin/access">Sign in with Cloudflare Access</a></p>`,
     ].join("");
   const body = [
