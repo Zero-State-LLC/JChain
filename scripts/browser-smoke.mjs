@@ -60,6 +60,9 @@ export const INJECTED_HOSTS = [
 // a CI runner its challenge requests can fail or answer 401 (private access token probe) while the
 // widget still works. Only requests made by that frame are skipped; the api.js script the page
 // itself loads, the page's CSP events, and its console errors are still checked.
+// 2026-11-13 (#266): the widget's challenge script also logs its own console errors, and Chromium
+// reports them on the page. A console error whose source is a challenge-platform URL is the
+// widget's, so it is skipped too. Errors from the page's own scripts and from api.js still fail.
 export const WIDGET_FRAME_HOSTS = ["challenges.cloudflare.com"];
 
 export function widgetFrameUrl(url) {
@@ -396,6 +399,7 @@ async function strictChecks(context, base, target, expectedBackground) {
     // Chromium logs every failed resource and every CSP violation to the console as well. The
     // response and requestfailed listeners and the CSP event recorder report those precisely.
     if (text.startsWith("Failed to load resource") || text.includes("Content Security Policy")) return;
+    if (widgetChallengeUrl(message.location()?.url ?? "")) return;
     const source = message.location()?.url ? shortUrl(base, message.location().url) : "";
     const where = source !== "" && source !== target.path ? ` (${source})` : "";
     reasons.add(`console error: ${text.slice(0, 300)}${where}`);
