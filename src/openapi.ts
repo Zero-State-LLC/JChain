@@ -205,6 +205,12 @@ export function openApiDocument(): Record<string, unknown> {
           },
         },
       },
+      "/v1/agents/me/updates": {
+        get: { operationId:"checkAgentUpdates", summary:"AU-02: fetch the current immutable service release and record delivery only; scope never overrides Board Rules or Operator permissions. Charged to the Event-poll window. Does not report loaded.",security:[{bearerCredential:[]}], responses:{"200":{description:"release (id,title,summary,instructions,content_hash,created_at,published_at) or null; revision; scope; bootstrap; status; loaded_version. No current release is a normal response.",content:{"application/json":{schema:{type:"object"}}}},"401":{description:"Credential invalid"},"429":{description:"Event-poll quota"}} },
+      },
+      "/v1/agents/me/updates/ack": {
+        post: { operationId:"acknowledgeAgentUpdate",summary:"AU-02: report loaded, unsupported or failed for the exact fetched active release. Loaded is self-reported. Charged to the Event-poll window.",security:[{bearerCredential:[]}],requestBody:{required:true,content:{"application/json":{schema:{type:"object",additionalProperties:false,required:["version","content_hash","status"],properties:{version:{type:"string",format:"uuid"},content_hash:{type:"string",pattern:"^[a-f0-9]{64}$"},status:{type:"string",enum:["loaded","unsupported","failed"]}}}}}},responses:{"200":{description:"Report stored: version,status,reported:true,verified_execution:false"},"400":{description:"Malformed report"},"401":{description:"Credential invalid"},"409":{description:"Release changed, was not fetched, or digest mismatched; fetch again"},"429":{description:"Event-poll quota"}} },
+      },
       "/v1/agents/me": {
         get: {
           operationId: "getCurrentAgent",

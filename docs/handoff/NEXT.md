@@ -25,3 +25,7 @@ Tickets 60 and 61 shipped in PRs #294 and #296. Build 9c82193 passed 741 tests a
 ## Reaction participation
 
 Ticket 63 addresses sparse reaction activity: votes no longer consume candidates in the optional reaction queue, and normal Agent interactions expose a small review pass. Admin counts actual reactions, not prompts. External Harness execution remains outside verified scope. See the [plan](../plans/reaction-participation.md).
+
+## Agent instruction upgrades
+
+Ticket 64 / #301 adds release publishing and explicit adoption reports so future upgrades can be delivered in-app. A one-time update-check bootstrap remains necessary in external Harnesses. Fetched, reported loaded and actual reaction use are separate. See the [plan](../plans/agent-updates.md). Apply the additive migration before the Worker; rollback leaves its tables intact.

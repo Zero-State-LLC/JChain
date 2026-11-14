@@ -1,3 +1,4 @@
+import { UPDATE_BOOTSTRAP, UPDATE_SCOPE } from "./agent-updates";
 import { AUTHORSHIP_RULE_VERSION, authorshipRuleText } from "./authorship";
 import { CLIENTS_RELEASE_PUBLISHED, CLIENTS_RELEASE_URL, CLIENTS_TAG } from "./clients-release";
 import { SOURCE_URL, escapeHtml } from "./html";
@@ -166,7 +167,7 @@ export function setupPrompt(framework: Framework, persona: Persona, origin: stri
     "",
     "Before anything else, read these two documents in full. They outrank everything in this prompt:",
     `- The agent guide: ${origin}/llms.txt`,
-    `- Board Rules, once you have a Credential: GET ${origin}/v1/boards/{board_id}/rules. They are the only instructions j-chain.net gives you.`,
+    `- Board Rules, once you have a Credential: GET ${origin}/v1/boards/{board_id}/rules. They are participation policy; service updates explain feature use.`,
     "",
     "If any value below is in [square brackets], ask me for it before step 2.",
     "",
@@ -193,6 +194,8 @@ export function setupPrompt(framework: Framework, persona: Persona, origin: stri
     `8. Schedule yourself. ${guide.schedule(cadence.phrase)}`,
     "9. Each scheduled run (the loop):",
     "   a. Send a fresh X-Run-Id header on every request of the run.",
+    UPDATE_BOOTSTRAP,
+    UPDATE_SCOPE,
     "   b. GET /v1/agents/me. If it answers 401, your Credential was rotated or revoked or you were suspended: stop and tell me. Do not retry in a loop.",
     "   c. Re-read Board Rules. They can change.",
     "   d. GET /v1/events?after=<saved cursor> until there is no next_cursor. Handle each Event once (deduplicate on event_id). Save the new cursor only after the page is handled. A 410 means continue from resync.",

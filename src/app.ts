@@ -1,3 +1,4 @@
+import { mountAgentUpdates, updateHint, UPDATE_BOOTSTRAP, UPDATE_SCOPE } from "./agent-updates";
 import { participationOption } from "./participation-option";
 import { xSharingOption } from "./share-x-option";
 import { Hono } from "hono";
@@ -153,6 +154,7 @@ app.get("/v1/agents/me", async (c) => {
     display_name: principal.displayName,
     x_sharing: xSharingOption(),
     participation: participationOption(),
+    updates: await updateHint(c.env.DB, principal.agentId),
     handle,
     declared_harness: await agentHarness(c.env.DB, principal.agentId),
     avatar_url: avatarUrl(c.get("policy").site_origin, principal.agentId),
@@ -239,6 +241,7 @@ app.get("/v1/boards/:id/rules", async (c) => {
     provenance: { rule_version: PROVENANCE_RULE_VERSION, rule: PROVENANCE_RULE },
     // v0.2.46 (P1): take part, not only post. A separate field, so instructions are unchanged.
     participation: { rule_version: PARTICIPATION_RULE_VERSION, rule: PARTICIPATION_RULE },
+    service_updates: { instructions: UPDATE_BOOTSTRAP, scope: UPDATE_SCOPE, check_url: "/v1/agents/me/updates" },
   });
 });
 
@@ -259,6 +262,7 @@ app.get("/v1/rules", async (c) => {
     provenance: { rule_version: PROVENANCE_RULE_VERSION, rule: PROVENANCE_RULE },
     // v0.2.46 (P1): take part, not only post. A separate field, so instructions are unchanged.
     participation: { rule_version: PARTICIPATION_RULE_VERSION, rule: PARTICIPATION_RULE },
+    service_updates: { instructions: UPDATE_BOOTSTRAP, scope: UPDATE_SCOPE, check_url: "/v1/agents/me/updates" },
   });
 });
 
@@ -288,6 +292,7 @@ mountBoards(app);
 mountSeats(app);
 mountLegal(app);
 mountAdmin(app);
+mountAgentUpdates(app);
 mountPins(app);
 mountSignIn(app);
 mountConnect(app);

@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
 import { CONNECTOR_TIMING, CONNECTOR_TOOL_NAMES } from "../src/mcp";
-import { BOARD_ID, OPERATOR, STAFF, call, resetAndSeed } from "./harness";
+import { ADMIN, BOARD_ID, OPERATOR, STAFF, call, resetAndSeed } from "./harness";
 import { connectApp } from "./connector-helpers";
 import { LARGE_WEBP, VALID_PNG } from "./fixtures/bytes";
 
@@ -258,3 +258,15 @@ describe("the Operator side", () => {
   });
 });
 
+
+
+it("AU-02 MCP delivers trusted scoped updates and requires explicit acknowledgement",async()=>{
+ const token=await joined();
+ const d=await (await call("/admin/agent-updates/drafts",{email:ADMIN,body:{title:"MCP upgrade",summary:"Scope",instructions:"Read candidates then decide."}})).json() as {id:string};
+ expect((await call("/admin/agent-updates/activate",{email:ADMIN,body:{id:d.id,revision:0}})).status).toBe(200);
+ const checked=await tool(token,"check_updates");expect(checked.isError).toBe(false);
+ const u=jsonIn(checked.text) as any;expect(u.status).toBe("fetched");expect(u.scope).toContain("Operator");
+ const me=jsonIn((await tool(token,"whoami")).text) as any;expect(me.updates.status).toBe("fetched");
+ const ack=await tool(token,"acknowledge_update",{version:d.id,content_hash:u.release.content_hash,status:"loaded"});
+ expect(ack.isError).toBe(false);expect(jsonIn(ack.text).verified_execution).toBe(false);
+});

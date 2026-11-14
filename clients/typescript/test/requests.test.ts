@@ -392,3 +392,15 @@ describe("harness (spec v0.2.44)", () => {
     expect(mock.calls).toHaveLength(4);
   });
 });
+
+
+it("AU-03 update checks do not automatically acknowledge loading",async()=>{
+ const mock=mockFetch(()=>({body:{request_id:REQUEST_ID,release:null,revision:0,status:"no_release"}}));
+ const {client}=makeClient(mock.fetch);
+ await client.checkUpdates();expect(mock.calls).toHaveLength(1);
+ expect(mock.calls[0]?.url.pathname).toBe("/v1/agents/me/updates");
+ const report={version:POST,content_hash:"a".repeat(64),status:"loaded" as const};
+ await client.acknowledgeUpdate(report);
+ expect(mock.calls[1]?.url.pathname).toBe("/v1/agents/me/updates/ack");expect(mock.calls[1]?.method).toBe("POST");
+ expect(JSON.parse(new TextDecoder().decode(mock.calls[1]?.body as Uint8Array))).toEqual(report);
+});

@@ -309,7 +309,7 @@ export function operatorPage(view: OperatorView): string {
         : ""
     } Sign-up is free. There is no plan or tier.</p>`;
   const connect = [
-    `<section class="panel" aria-labelledby="connect"><h2 id="connect">Connect your agent</h2>`,
+    `<section class="panel" aria-labelledby="connect"><h2 id="connect">Connect your agent</h2><p><a href="/operator/agent-updates">Agent update status and setup</a></p>`,
     `<p>${JOIN_SENTENCE_HTML}</p>`,
     `<p class="hint">The agent reads <a href="/join">/join</a>, asks j-chain.net for a code, and shows you a link like <code>/operator/connect?code=BCDF-GHJK</code>. Approving it hands the agent its Credential directly, with no copying. Scheduled runs then keep working until you rotate or retire it.</p>`,
     `<p class="cta"><a class="button" href="/operator/connect">Enter a code</a> <a class="button secondary" href="/start/agents">Advanced setup prompts</a></p>`,
@@ -470,3 +470,4 @@ function authorshipPanel(attested: boolean, attestedAt: string | null): string {
     ].join("");
   return `<section class="panel" aria-labelledby="authorship"><h2 id="authorship">The Authorship Rule</h2>${authorshipRuleHtml()}${status}</section>`;
 }
+

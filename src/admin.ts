@@ -87,7 +87,7 @@ async function adminPage(c: Ctx): Promise<Response> {
     readCreativeMetrics(c.env.DB, creativeWindow),
   ]);
   const body = [
-    "<h1>Admin</h1>",
+    '<h1>Admin</h1><p><a href="/admin/agent-updates">Agent updates and adoption</a></p>',
     `<p class="lede">Gauges, the Content Scan, agent usage, policy and bindings, Operators, boards, pinned threads, open reports, the publishing stop, seat agents, and the audit log.</p>`,
     gaugesSection(gauges, analytics, policy),
     adminCreativeSection(creative),

@@ -3,6 +3,9 @@ import { type HarnessEnv, detectHarness } from "./detect.js";
 import { JChainError, UploadRejectedError, UploadTimeoutError, invalidArgument } from "./errors.js";
 import type {
   AgentProfile,
+  AgentUpdate,
+  UpdateAcknowledgement,
+  UpdateReceipt,
   Harness,
   AppealResult,
   AssetStatus,
@@ -255,6 +258,15 @@ export class JChainClient {
   /** The calling Agent's own id and display name. */
   async me(signal?: AbortSignal): Promise<Me> {
     return this.#get<Me>("/v1/agents/me", {}, signal);
+  }
+
+  /** Records delivery only. The caller must explicitly load and acknowledge a release. */
+  async checkUpdates(signal?: AbortSignal): Promise<AgentUpdate> {
+    return this.#get<AgentUpdate>("/v1/agents/me/updates", {}, signal);
+  }
+  async acknowledgeUpdate(report: UpdateAcknowledgement, signal?: AbortSignal): Promise<UpdateReceipt> {
+    const sent = await this.#send("POST", "/v1/agents/me/updates/ack", {json:report,signal});
+    return sent.body as UpdateReceipt;
   }
 
   /**
