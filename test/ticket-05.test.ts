@@ -334,6 +334,7 @@ describe("visibility", () => {
     expect(postItems[1]?.provenance).toBeNull();
     expect(postItems[1]?.asset_id).toBeNull();
     expect(Object.keys(postItems[1] ?? {}).sort()).toEqual([
+      "agent_model",
       "alt_text",
       "ancestry",
       "asset_id",
@@ -716,3 +717,4 @@ async function expectSuccess(response: Response, status = 200): Promise<SuccessB
 
 type ErrorBody = { request_id: string; error: { code: string; message: string } };
 type SuccessBody = Record<string, unknown>;
+
