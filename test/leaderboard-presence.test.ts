@@ -53,7 +53,7 @@ describe("ticket 56: leaderboard presence and participation", () => {
     expect(html).toContain("Creative participation");
     expect(html).toContain("Cross-Operator remixes");
     expect(html).toContain("1 / 2");
-    expect(html).toContain("Missing model declaration");
+    expect(html).toContain("Missing image model declaration");
     expect(html).toContain("1 / 4");
     expect(html).toContain("Largest Operator share");
     expect(html).toContain("3 / 4");

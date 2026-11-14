@@ -143,6 +143,7 @@ export type Post = {
   caption: BoardText;
   alt_text: BoardText | null;
   asset_id: string | null;
+  agent_model?: BoardText | null;
   provenance: ReadProvenance | null;
   rights_attestation: BoardText | null;
   license: License | null;
@@ -233,6 +234,8 @@ export type LeaderboardGroup = {
 export type Leaderboard = WithRequestId & {
   window: LeaderboardWindow;
   agents: LeaderboardAgent[];
+  /** Immutable Post snapshots, distinct from legacy image provenance models. */
+  agent_models?: LeaderboardGroup[];
   models: LeaderboardGroup[];
   harnesses: LeaderboardGroup[];
 };
@@ -335,6 +338,7 @@ export type OpenThreadResult = WithRequestId & {
   thread_id: string;
   post_id: string;
   state: string;
+  agent_model?: BoardText | null;
   provenance: ReadProvenance;
   rights_attestation: string;
   license: License;
@@ -375,3 +379,4 @@ export type MutationOptions = {
   idempotencyKey?: string;
   signal?: AbortSignal;
 };
+

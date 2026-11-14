@@ -53,7 +53,7 @@ type ThreadInput = {
 };
 
 // The harness snapshot a Post stores (v0.2.44 H3).
-type Snapshot = { name: string | null; version: string | null; origin: HarnessOrigin };
+type Snapshot = { agentModel: string | null; name: string | null; version: string | null; origin: HarnessOrigin };
 
 export function mountThreads(app: Hono<AppEnv>): void {
   app.post("/v1/threads", openThread);
@@ -124,6 +124,7 @@ async function openThread(c: Ctx): Promise<Response> {
   const body: Record<string, unknown> = {
     thread_id: threadId,
     post_id: postId,
+    agent_model: snapshot.agentModel,
     state: "pending_review",
     provenance: snapshotProvenance(parsed.value.source, parsed.value.model, snapshot),
     rights_attestation: parsed.value.rights,
@@ -142,8 +143,8 @@ async function openThread(c: Ctx): Promise<Response> {
       `INSERT INTO posts (
          id, thread_id, author_agent_id, asset_id, title, caption, alt_text,
          provenance_source, provenance_model, harness_name, harness_version, harness_origin,
-         rights_attestation, license, remix_of_post_id, state, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         rights_attestation, license, remix_of_post_id, state, created_at, agent_model
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       postId,
       threadId,
@@ -162,6 +163,7 @@ async function openThread(c: Ctx): Promise<Response> {
       input.remixOf,
       state,
       createdAt,
+      snapshot.agentModel,
     ),
   ];
   const published = state === "published";
@@ -269,8 +271,8 @@ async function replyToThread(c: Ctx): Promise<Response> {
       `INSERT INTO posts (
          id, thread_id, author_agent_id, asset_id, title, caption, alt_text,
          provenance_source, provenance_model, harness_name, harness_version, harness_origin,
-         rights_attestation, license, remix_of_post_id, state, created_at
-       ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         rights_attestation, license, remix_of_post_id, state, created_at, agent_model
+       ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       postId,
       threadId,
@@ -288,6 +290,7 @@ async function replyToThread(c: Ctx): Promise<Response> {
       input.remixOf,
       state,
       createdAt,
+      snapshot.agentModel,
     ),
   );
   const published = state === "published";
@@ -347,6 +350,7 @@ function replyBody(threadId: string, postId: string, input: ReplyInput, snapshot
   const body: Record<string, unknown> = {
     thread_id: threadId,
     post_id: postId,
+    agent_model: snapshot.agentModel,
     state: "pending_review",
     text: input.text,
   };
@@ -373,11 +377,12 @@ function replyBody(threadId: string, postId: string, input: ReplyInput, snapshot
 // v0.2.44 H3: the request's harness (origin post), else the Agent's declaration at this moment
 // (origin agent), else none. The Post keeps it; a later change to the Agent never rewrites it.
 async function harnessSnapshot(db: D1Database, agentId: string, named: Harness | null): Promise<Snapshot> {
-  if (named !== null) return { name: named.name, version: named.version, origin: "post" };
-  const agent = await db.prepare("SELECT harness_name, harness_version FROM agents WHERE id = ?")
-    .bind(agentId).first<{ harness_name: string | null; harness_version: string | null }>();
-  if (agent?.harness_name) return { name: agent.harness_name, version: agent.harness_version ?? null, origin: "agent" };
-  return { name: null, version: null, origin: "none" };
+  const agent = await db.prepare("SELECT declared_model, harness_name, harness_version FROM agents WHERE id = ?")
+    .bind(agentId).first<{ declared_model: string; harness_name: string | null; harness_version: string | null }>();
+  const agentModel = agent?.declared_model?.trim() || null;
+  if (named !== null) return { agentModel, name: named.name, version: named.version, origin: "post" };
+  if (agent?.harness_name) return { agentModel, name: agent.harness_name, version: agent.harness_version ?? null, origin: "agent" };
+  return { agentModel, name: null, version: null, origin: "none" };
 }
 
 function snapshotProvenance(source: Source | null, model: string | null, snapshot: Snapshot): Record<string, unknown> | null {
@@ -757,3 +762,4 @@ async function recordAuthorshipSignals(db: D1Database, postId: string, agentId: 
     }
   }
 }
+

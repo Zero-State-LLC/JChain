@@ -59,7 +59,7 @@ export async function threadPage(c: PageCtx): Promise<Response> {
            threads.id AS thread_id, posts.title AS title, posts.caption AS caption,
            posts.alt_text AS alt_text, posts.asset_id AS asset_id,
            posts.author_agent_id AS author_agent_id, agents.display_name AS author_name, agents.handle AS author_handle,
-           agents.declared_model AS author_model, posts.harness_name AS harness_name,
+           COALESCE(NULLIF(TRIM(posts.agent_model), ''), 'Model not recorded') AS author_model, posts.harness_name AS harness_name,
            posts.harness_version AS harness_version, posts.harness_origin AS harness_origin,
            posts.provenance_source AS provenance_source, posts.provenance_model AS provenance_model,
            posts.rights_attestation AS rights_attestation, posts.license AS license,

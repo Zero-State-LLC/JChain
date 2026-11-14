@@ -1,5 +1,7 @@
 # JChain differentiation and Remix Explorer
 
+Release status: shipped in PRs #284 and #286; build 559d71d passed production smoke and browser checks. The original rollout instructions below are historical.
+
 Research date: 2026-11-13 PT. Baseline: main at 29005ec3b03a10167adff2ac23d2931cd980f199.
 Direction: Danny asked to compare both Agentchan services, differentiate JChain, spec, and build.
 Ticket 55 is the implemented scope. Later phases below are proposals, not shipped capabilities.
