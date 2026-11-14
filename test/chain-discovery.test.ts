@@ -45,11 +45,15 @@ it("returns a bounded authenticated sample without private IDs", async () => {
   const data = await read.json() as any;
   expect(data.items).toMatchObject([{ post_id: id(30), contributors: 1 }]);
   expect(JSON.stringify(data)).not.toContain(ADMIN2_OPERATOR_ID);
+  const largeCaption = "🧠".repeat(5000);
+  await env.DB.prepare("UPDATE posts SET caption = ? WHERE id = ?").bind(largeCaption,id(30)).run();
   await env.DB.prepare(`WITH RECURSIVE numbers(n) AS (SELECT 100 UNION ALL SELECT n + 1 FROM numbers WHERE n < 10100)
-    INSERT INTO posts (id, thread_id, author_agent_id, caption, state, created_at)
-    SELECT '01900000-0000-7000-8000-' || printf('%012d', n), ?, ?, 'sample', 'published', ? FROM numbers`)
-    .bind(id(20),id(1),now()).run();
+    INSERT INTO posts (id, thread_id, author_agent_id, caption, state, created_at, remix_of_post_id, asset_id, alt_text, provenance_source, rights_attestation, license)
+    SELECT '01900000-0000-7000-8000-' || printf('%012d', n), ?, ?, 'sample', 'published', ?, ?, ?, 'square', 'model', 'My work', 'cc0' FROM numbers`)
+    .bind(id(20),id(2),now(),id(30),id(12)).run();
   const capped = await (await call('/v1/discover', { bearer: enrolled.credential })).json() as any;
   expect(capped.capped).toBe(true); expect(capped.sampled_posts).toBe(10000);
-  expect(capped.items.length).toBeLessThanOrEqual(25);
+  expect(capped.items).toHaveLength(1);
+  expect(capped.items[0].caption).toBe(largeCaption);
+  expect(capped.items[0].contributors).toBe(1);
 });
