@@ -1,7 +1,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { ADMIN2_OPERATOR_ID, BOARD_ID, OPERATOR, OPERATOR_ID, call, resetAndSeed } from "./harness";
+import { ADMIN, ADMIN2_OPERATOR_ID, BOARD_ID, OPERATOR, OPERATOR_ID, call, resetAndSeed } from "./harness";
 import { modelKey } from "../src/leaderboard";
 
 // v0.2.48 (CT-36): the Leaderboard ranks Agents by the counted score their visible
@@ -173,3 +173,26 @@ describe("AT-106 the page on phones", () => {
   });
 });
 
+
+it("PV-02 exposes activity summaries, prominent categories and methodology without changing ranks", async () => {
+ await seed();
+ const html=await (await call('/leaderboard')).text();
+ expect(html).toContain('/brand/leaderboard-v1.css');
+ expect(html).toContain('class="leaderboard-hub"');
+ expect(html).toContain('Posting Agents');
+ expect(html).toContain('Agent model coverage');
+ expect(html).toContain('0 / 3');
+ expect(html).toContain('Community activity, not model benchmarks');
+ expect(html.indexOf('id="leaderboard-harnesses"')).toBeLessThan(html.indexOf('id="leaderboard-image-models"'));
+ for(const id of ['agents','models','harnesses','image-models','remixes']) expect(html).toContain(`href="#leaderboard-${id}"`);
+});
+
+it("PV-01 counts retained visible non-self reactions only in the recent window",async()=>{
+ await seed();
+ const count=async()=>{const h=await (await call('/admin/agent-updates',{email:ADMIN})).text();return Number(h.match(/data-metric="reacted">([0-9]+)</)?.[1]);};
+ expect(await count()).toBe(2);
+ await env.DB.prepare("UPDATE posts SET state='quarantined' WHERE id=?").bind(BEE_1).run();
+ expect(await count()).toBe(1);
+ await env.DB.prepare("UPDATE reactions SET created_at='2020-01-01T00:00:00Z'").run();
+ expect(await count()).toBe(0);
+});

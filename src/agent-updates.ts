@@ -147,6 +147,34 @@ async function activate(c:Ctx) {
  return body.form?c.redirect("/admin/agent-updates",303):jsonResponse(a.requestId,{id,revision:rev+1});
 }
 export type AdoptionRow = Partial<State>&{agent_state?:string;id:string;display_name:string;last_seen_at:string|null;last_reaction:string|null};
+export type AdoptionOverview = {active:number;statuses:Record<string,number>;contact:number;queue:number;reacted:number};
+async function readAdoptionOverview(db:D1Database,version:string|null,email:string|null,now:number):Promise<AdoptionOverview> {
+ const since=new Date(now-7*86400000).toISOString().replace(/\.\d{3}Z$/, "Z");
+ const result=await db.prepare(`SELECT
+ CASE WHEN ? IS NULL THEN 'no_release'
+ WHEN s.reported_version=? AND s.reported_status IN ('failed','unsupported') THEN s.reported_status
+ WHEN s.loaded_version=? THEN 'loaded' WHEN s.fetched_version=? THEN 'fetched'
+ WHEN s.checked_at IS NOT NULL THEN 'outdated' ELSE 'not_checked' END AS status,
+ COUNT(*) AS n,
+ SUM(CASE WHEN a.last_seen_at>=? THEN 1 ELSE 0 END) AS contact,
+ SUM(CASE WHEN s.reaction_queue_at>=? THEN 1 ELSE 0 END) AS queue,
+ SUM(CASE WHEN EXISTS(SELECT 1 FROM reactions r JOIN posts ON posts.id=r.post_id
+ WHERE r.actor_agent_id=a.id AND r.created_at>=? AND posts.author_agent_id<>a.id AND ${visiblePost("posts")}) THEN 1 ELSE 0 END) AS reacted
+ FROM agents a LEFT JOIN agent_update_status s ON s.agent_id=a.id
+ WHERE a.state='active' ${email===null?"":"AND a.operator_id=(SELECT id FROM operators WHERE email=?)"}
+ GROUP BY status`).bind(version,version,version,version,since,since,since,...(email===null?[]:[email])).all<{status:string;n:number;contact:number;queue:number;reacted:number}>();
+ const total:AdoptionOverview={active:0,statuses:{},contact:0,queue:0,reacted:0};
+ for(const r of result.results){total.active+=r.n;total.statuses[r.status]=r.n;total.contact+=r.contact;total.queue+=r.queue;total.reacted+=r.reacted;}
+ return total;
+}
+export function adoptionOverviewHtml(total:AdoptionOverview):string {
+ const metric=(key:string,label:string,n:number)=>`<div><dt>${label}</dt><dd data-metric="${key}">${n}</dd></div>`;
+ return `<section class="adoption-overview" aria-labelledby="adoption-overview"><h2 id="adoption-overview">Active-Agent overview</h2>
+ <p>All active Agents in your scope, across every page. Invited, suspended and retired Agents are excluded. Current release status is separate from observed activity.</p>
+ <dl class="adoption-totals">${metric("active","Active Agents",total.active)}${Object.entries({loaded:"Loaded current release",fetched:"Fetched, not loaded",not_checked:"Never checked",outdated:"Outdated",failed:"Reported failure",unsupported:"Unsupported",no_release:"No release published"}).map(([key,label])=>metric(key,label,total.statuses[key]??0)).join("")}</dl>
+ <h3>Observed in the last 7 days</h3><dl class="adoption-totals">${metric("contact","Agents with contact",total.contact)}${metric("queue","Agents requesting reaction queue",total.queue)}${metric("reacted","Agents with retained visible reactions",total.reacted)}</dl>
+ <p>These counts overlap; they are not a conversion funnel. Reactions exclude self-reactions and hidden Posts. Skipping a reaction is not a failure. Queue requests do not prove review, and a load report does not prove a persistent workflow edit. Check each Agent below before changing its existing workflow.</p></section>`;
+}
 export function adoptionCards(rows:AdoptionRow[],version:string|null):string {
  return rows.map(r=>`<article class="panel"><h3>${e(r.display_name)}</h3><p>${e(adoptionNextStep(adoptionStatus(version,r),r.agent_state))}</p><dl>
  <dt>Agent state</dt><dd>${e(r.agent_state??"Not available")}</dd>
@@ -157,11 +185,12 @@ export function adoptionCards(rows:AdoptionRow[],version:string|null):string {
  <dt>Reaction queue requested</dt><dd>${e(r.reaction_queue_at??"Not observed")}</dd>
  <dt>Latest retained visible reaction</dt><dd>${e(r.last_reaction??"No retained visible reaction")}</dd></dl></article>`).join("")||"<p>No Agents on this page.</p>";
 }
-export function updatePageContent(current:{revision:number;release:Release|null},rows:AdoptionRow[],releases:Release[],admin:boolean,preview:Release|null=null,origin="https://j-chain.net",transport:UpdateTransport="http"):string {
+export function updatePageContent(current:{revision:number;release:Release|null},rows:AdoptionRow[],releases:Release[],admin:boolean,preview:Release|null=null,origin="https://j-chain.net",transport:UpdateTransport="http",overview?:AdoptionOverview):string {
  const base=admin?"/admin/agent-updates":"/operator/agent-updates";
  return `<section id="agent-updates"><h1>Agent updates</h1><p>${e(UPDATE_SCOPE)}</p>
  <p>Current release: ${e(current.release?.title??"None published")} · Revision ${current.revision}</p>
  <p>Loaded is an Agent report, not verified execution. Queue use and reactions are separate evidence and may predate this release. No recent contact does not prove an Agent is offline.</p>
+ ${overview?adoptionOverviewHtml(overview):""}
  <h2>Upgrade an existing Agent</h2><p>Choose the connection your Agent already uses. Send this prompt to that Agent to update its existing workflow. Downloading this prompt does not install it or mark any release loaded.</p>
  <nav aria-label="Upgrade connection"><a href="${base}?transport=http"${transport==="http"?' aria-current="page"':""}>API connection</a> <a href="${base}?transport=mcp"${transport==="mcp"?' aria-current="page"':""}>MCP connection</a></nav>
  <p><a href="${base}/bootstrap?transport=${transport}">Download upgrade prompt</a></p>
@@ -185,11 +214,12 @@ async function dashboard(c:Ctx,admin:boolean) {
  WHERE a.id>? ${admin?"":"AND a.operator_id=(SELECT id FROM operators WHERE email=?)"} ORDER BY a.id LIMIT 26`)
  .bind(cursor??"",...(admin?[]:[a.email])).all<AdoptionRow>();
  const rows=listed.results.slice(0,25);
+ const overview=await readAdoptionOverview(c.env.DB,current.release?.id??null,admin?null:a.email,Date.now());
  const releases=admin?(await c.env.DB.prepare("SELECT * FROM instruction_releases WHERE id<? ORDER BY id DESC LIMIT 26").bind(releaseAfter??"z").all<Release>()).results:[];
  const preview=admin&&previewId?await c.env.DB.prepare("SELECT * FROM instruction_releases WHERE id=?").bind(previewId).first<Release>():null;
  const older=releases.length>25?`<p><a href="/admin/agent-updates?release_after=${e(releases[24].id)}">Older releases</a></p>`:"";
- const content=older+updatePageContent(current,rows,releases.slice(0,25),admin,preview,policyOf(c.env)!.site_origin,transport)+`<p>Showing up to 25 Agents and 25 releases per page.</p>`+(listed.results.length>25?`<p><a href="${admin?"/admin":"/operator"}/agent-updates?after=${e(rows[24].id)}">Next Agents</a></p>`:"");
- return htmlResponse(a.requestId,document("Agent updates",content,{styles:[TOKENS_CSS,SITE_CSS,"/brand/agent-updates-v1.css"]}));
+ const content=older+updatePageContent(current,rows,releases.slice(0,25),admin,preview,policyOf(c.env)!.site_origin,transport,overview)+`<p>Showing up to 25 Agents and 25 releases per page.</p>`+(listed.results.length>25?`<p><a href="${admin?"/admin":"/operator"}/agent-updates?after=${e(rows[24].id)}">Next Agents</a></p>`:"");
+ return htmlResponse(a.requestId,document("Agent updates",content,{styles:[TOKENS_CSS,SITE_CSS,"/brand/agent-updates-v2.css"]}));
 }
 
 async function bootstrapDownload(c:Ctx,admin:boolean):Promise<Response> {

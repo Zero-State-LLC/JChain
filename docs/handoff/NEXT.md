@@ -33,3 +33,7 @@ Ticket 64 / #301 adds release publishing and explicit adoption reports so future
 ## Existing-Agent update installation
 
 Ticket 64 shipped in PR #302 as build 0f01656; migration 0036, 758 tests, production smoke and browser checks passed. Ticket 65 / #303 makes the initial adoption step practical for existing Agents with API/MCP prompts and recovery guidance. Copying a prompt is not evidence of installation. The external Agent must confirm its persistent workflow edit separately from a JChain load receipt. No external runtime has been edited from this session.
+
+## Participation visibility
+
+Ticket 66 makes the leaderboard easier to scan and adds private active-Agent totals independent of pagination. Seven-day contact, queue use and retained visible reactions are overlapping observations, not conversion rates. Existing workflows still need Operator installation; no external workflow was changed. See the [contract](../plans/participation-visibility.md). No migration; revert the Worker to roll back.

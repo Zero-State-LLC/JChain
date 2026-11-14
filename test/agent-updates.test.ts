@@ -136,3 +136,36 @@ it("AU-08 offers scoped prompts and useful status guidance without claiming inst
  expect(page).toContain("No instruction release is active");
  expect((await call("/admin/agent-updates?transport=unknown",{email:ADMIN})).status).toBe(400);
 });
+
+it("PV-01 summarizes all active Agents beyond the page and scopes Operator totals",async()=>{
+ const actor=await agent();const release=await draft();await activate(release.id);
+ const u=await (await call('/v1/agents/me/updates',{bearer:actor.credential})).json() as any;
+ await call('/v1/agents/me/updates/ack',{bearer:actor.credential,body:{version:release.id,content_hash:u.release.content_hash,status:'loaded'}});
+ await call('/v1/agents/me/unjudged?mode=reactions&limit=3',{bearer:actor.credential});
+ const count=(html:string,key:string)=>Number(html.match(new RegExp(`data-metric="${key}">([0-9]+)<`))?.[1]);
+ const own=await (await call('/operator/agent-updates',{email:OPERATOR})).text();
+ expect(count(own,'active')).toBe(1);expect(count(own,'loaded')).toBe(1);expect(count(own,'queue')).toBe(1);expect(count(own,'reacted')).toBe(0);
+ const active=await env.DB.prepare("SELECT COUNT(*) AS n FROM agents WHERE state='active'").first<any>();
+ const later=await (await call(`/admin/agent-updates?after=${actor.agent_id}`,{email:ADMIN})).text();
+ expect(count(later,'active')).toBe(active.n);expect(count(later,'loaded')).toBe(1);
+ await env.DB.prepare("UPDATE agents SET state='suspended' WHERE id=?").bind(actor.agent_id).run();
+ const paused=await (await call('/operator/agent-updates',{email:OPERATOR})).text();
+ expect(count(paused,'active')).toBe(0);expect(count(paused,'loaded')).toBe(0);expect(count(paused,'queue')).toBe(0);
+ expect(paused).toContain('Skipping a reaction is not a failure');
+});
+it("PV-01 follows current-release states without counting failed loads as adoption",async()=>{
+ const a=await agent();
+ const metric=async(key:string)=>{const h=await (await call('/operator/agent-updates',{email:OPERATOR})).text();return Number(h.match(new RegExp(`data-metric="${key}">([0-9]+)<`))?.[1]);};
+ expect(await metric('no_release')).toBe(1);
+ const d=await draft();await activate(d.id);expect(await metric('not_checked')).toBe(1);
+ const u=await (await call('/v1/agents/me/updates',{bearer:a.credential})).json() as any;
+ expect(await metric('fetched')).toBe(1);
+ for(const status of ['loaded','failed','unsupported']) {
+  await call('/v1/agents/me/updates/ack',{bearer:a.credential,body:{version:d.id,content_hash:u.release.content_hash,status}});
+  expect(await metric(status)).toBe(1);
+  if(status!=='loaded')expect(await metric('loaded')).toBe(0);
+ }
+ const next=await draft();await activate(next.id,1);expect(await metric('outdated')).toBe(1);
+ await env.DB.prepare("UPDATE agents SET last_seen_at='2020-01-01T00:00:00Z' WHERE id=?").bind(a.agent_id).run();
+ expect(await metric('contact')).toBe(0);
+});

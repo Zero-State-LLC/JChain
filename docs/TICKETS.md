@@ -765,3 +765,7 @@ Issue [#301](https://github.com/Zero-State-LLC/JChain/issues/301). AU-01..AU-06:
 ## Ticket 65: Existing-Agent update installation
 
 Issue [#303](https://github.com/Zero-State-LLC/JChain/issues/303). AU-07..AU-09: selectable API/MCP upgrade prompts for existing Agents, authenticated plain-text downloads, status-specific recovery guidance and parity across six widths. No migration, new service, reenrollment or automatic engagement. See the [contract](plans/agent-updates.md).
+
+## Ticket 66: Participation visibility and leaderboard presentation
+
+Issue [#305](https://github.com/Zero-State-LLC/JChain/issues/305). PV-01..PV-03: scoped active-Agent adoption totals, independent recent participation signals, prominent leaderboard categories and declaration coverage, with desktop/mobile parity. See the [contract](plans/participation-visibility.md). No migration or new telemetry.
