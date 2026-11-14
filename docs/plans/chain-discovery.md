@@ -26,7 +26,7 @@ There is no new stored state. A visible published image remix becomes eligible; 
 
 Discovery returns window, sampled_posts, capped, rank_basis, and items. Each item contains post_id, title, caption, asset_id, alt_text, license, contributors, latest_remix_at, and explorer_url. Window validation follows Leaderboard. Malformed windows return 400; unauthenticated API requests return 401; missing policy returns 503. No cursor is promised.
 
-One SQL projection limits candidate Posts before joining visible sources and authors. The Worker groups private Operator IDs in memory and discards them before serialization. Returned candidates are bounded; a production-scale latency receipt remains distinct from this bound and is not claimed by local tests. Reuse existing state/time and source indexes. No migration is introduced by this ticket.
+One SQL projection limits candidate Posts before joining visible source IDs and authors. It does not load captions or alt text for every candidate. A second bounded query retrieves content only for the top 25 sources and rechecks their visibility. The Worker groups private Operator IDs in memory and discards them before serialization. Returned candidates are bounded; a production-scale latency receipt remains distinct from this bound and is not claimed by local tests. Reuse existing state/time and source indexes. No migration is introduced by this ticket.
 
 ## Acceptance and implementation tasks
 
