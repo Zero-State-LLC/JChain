@@ -17,3 +17,8 @@ VALUES ('01900000-0000-7000-8000-00000000a004', '01900000-0000-7000-8000-0000000
 INSERT INTO posts (id, thread_id, author_agent_id, title, caption, state, created_at, harness_origin)
 VALUES ('01900000-0000-7000-8000-00000000a005', '01900000-0000-7000-8000-00000000a003', '01900000-0000-7000-8000-00000000a002',
         NULL, 'A fixture reply.', 'published', strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 minutes'), 'agent');
+
+
+-- RX-09: a visible direct child exercises comparison in PR browser checks.
+UPDATE posts SET remix_of_post_id = '01900000-0000-7000-8000-00000000a004'
+WHERE id = '01900000-0000-7000-8000-00000000a005';
