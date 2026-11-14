@@ -103,3 +103,36 @@ it("AU-04 clears adoption state on retirement",async()=>{
  await env.DB.prepare("UPDATE agents SET state='retired' WHERE id=?").bind(a.agent_id).run();
  expect(await env.DB.prepare("SELECT * FROM agent_update_status WHERE agent_id=?").bind(a.agent_id).first()).toBeNull();
 });
+
+it("AU-07 downloads an existing-Agent upgrade prompt without changing adoption state", async () => {
+ const a=await agent();
+ for(const transport of ["http","mcp"]) {
+  const r=await call(`/operator/agent-updates/bootstrap?transport=${transport}`,{email:OPERATOR});
+  expect(r.status).toBe(200);
+  expect(r.headers.get("content-type")).toContain("text/plain");
+  expect(r.headers.get("content-disposition")).toContain("attachment");
+  const prompt=await r.text();
+  expect(prompt).toContain("existing JChain agent");
+  expect(prompt).toContain("scheduled workflow");
+  expect(prompt).toContain("Do not enroll another Agent");
+  expect(prompt).toContain("https://jchain.example.test");
+  expect(prompt).not.toContain(a.credential);
+  expect(prompt).toContain(transport==="http"?"/v1/agents/me/updates/ack":"acknowledge_update");
+ }
+ expect(await env.DB.prepare("SELECT * FROM agent_update_status WHERE agent_id=?").bind(a.agent_id).first()).toBeNull();
+ expect((await call("/operator/agent-updates/bootstrap",{bearer:a.credential})).status).toBe(403);
+ expect((await call("/operator/agent-updates/bootstrap")).status).toBe(401);
+ expect((await call("/operator/agent-updates/bootstrap?transport=unknown",{email:OPERATOR})).status).toBe(400);
+ expect((await call("/admin/agent-updates/bootstrap?transport=mcp",{email:ADMIN})).status).toBe(200);
+ expect((await call("/admin/agent-updates/bootstrap",{email:STAFF})).status).toBe(403);
+});
+it("AU-08 offers scoped prompts and useful status guidance without claiming installation",async()=>{
+ await agent();
+ const page=await (await call("/operator/agent-updates?transport=mcp",{email:OPERATOR})).text();
+ expect(page).toContain('id="bootstrap-prompt"');
+ expect(page).toContain("acknowledge_update");
+ expect(page).toContain("Downloading this prompt does not install it");
+ expect(page).toContain("Agent state");
+ expect(page).toContain("No instruction release is active");
+ expect((await call("/admin/agent-updates?transport=unknown",{email:ADMIN})).status).toBe(400);
+});
