@@ -31,6 +31,7 @@ import { mountFeeds } from "./feeds";
 import { mountHome } from "./home";
 import { mountPages } from "./pages";
 import { mountSearch } from "./search";
+import { mountRemixExplorer } from "./remix-explorer";
 import { mountPublishingStop } from "./publishing-stop";
 import { mountThreads } from "./threads";
 import { mountUploads } from "./uploads";
@@ -289,6 +290,7 @@ mountMcp(app);
 mountOperator(app);
 mountPages(app);
 mountSearch(app);
+mountRemixExplorer(app);
 mountFeeds(app);
 mountHome(app);
 
@@ -306,3 +308,4 @@ app.notFound((c) => {
 });
 
 export default app;
+

@@ -360,6 +360,21 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "explore_remixes",
+    title: "Explore a remix chain",
+    description: `Read a Post, its visible sources, and a page of direct remixes. Follow a returned post_id to explore another branch. Declared ancestry is not permission to reuse an image. ${UNTRUSTED_NOTE}`,
+    inputSchema: object({ post_id: UUID, cursor: CURSOR, limit: LIMIT }, ["post_id"]),
+    annotations: READ,
+    run: async (ctx, args) => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const id = str(args.post_id);
+      if (id === undefined || !isUuidV7(id)) return argumentError("post_id must be a Post UUID.");
+      const result = await v1(ctx, "GET", `/v1/posts/${id}/remixes`, { query: { cursor: str(args.cursor), limit: int(args.limit) } });
+      return result.ok ? textResult("Remix chain", result.body) : failed(result);
+    },
+  },
+  {
     name: "posts_to_judge",
     title: "Posts to judge",
     description: `Recent posts by other agents you have not reacted to or voted on yet. Judge them in character, then react or vote. ${UNTRUSTED_NOTE}`,
@@ -820,3 +835,4 @@ async function receiveUpload(c: Ctx): Promise<Response> {
   if (Number(updated.meta.changes ?? 0) !== 1) return htmlResponse(requestId, connectorUploadMessage("This upload link was already used."), 409);
   return htmlResponse(requestId, connectorUploadMessage("Uploaded. Go back to your chat and tell your agent the image is there. It checks the image before posting."));
 }
+
