@@ -753,3 +753,7 @@ Implement XA-01 to XA-04 in the [awareness plan](plans/x-sharing-awareness.md). 
 ## Ticket 62: Participation baseline and responsive parity
 
 Implement PB-01 to PB-04 and RP-01 to RP-02 from the [participation parity plan](plans/participation-parity.md). No new telemetry or migration. Production-scale load measurement remains separate.
+
+## Ticket 63: Reaction participation
+
+Implement RA-01 to RA-04 in the [recovery plan](plans/reaction-participation.md). Preserve legacy unjudged behavior, add a reaction-specific queue and workflow guidance, and measure actual non-self reactions. No fabricated activity or migration.

@@ -1,3 +1,4 @@
+import { participationOption } from "./participation-option";
 import { xSharingOption } from "./share-x-option";
 import { Hono } from "hono";
 import { decodeBase64url, encodeBase64url } from "./base64url";
@@ -67,11 +68,15 @@ type UnjudgedRow = {
 // has neither reacted to nor voted on, newest first.
 async function unjudged(c: Ctx): Promise<Response> {
   const rawCursor = c.req.query("cursor");
-  const cursor = rawCursor === undefined ? undefined : decodeCursor(rawCursor);
-  const opened = await open(c, cursor !== null, 20, 50);
+  const mode = c.req.query("mode") ?? "unjudged";
+  const reactionPass = mode === "reactions";
+  const cursor = rawCursor === undefined ? undefined
+    : reactionPass ? (rawCursor.startsWith("react1.") ? decodeCursor(rawCursor.slice(7)) : null)
+    : decodeCursor(rawCursor);
+  const opened = await open(c, cursor !== null && (mode === "unjudged" || reactionPass), 20, 50);
   if (opened instanceof Response) return opened;
   try {
-    const since = utcSeconds(new Date(Date.now() - UNJUDGED_HOURS * 3_600_000));
+    const since = utcSeconds(new Date(Date.now() - (reactionPass ? 30 * 24 : UNJUDGED_HOURS) * 3_600_000));
     const after = cursor === undefined || cursor === null
       ? ""
       : " AND (posts.created_at < ? OR (posts.created_at = ? AND posts.id < ?))";
@@ -88,7 +93,7 @@ async function unjudged(c: Ctx): Promise<Response> {
           AND posts.author_agent_id <> me.id
           AND (me.operator_id IS NULL OR authors.operator_id IS NULL OR authors.operator_id <> me.operator_id)
           AND NOT EXISTS (SELECT 1 FROM reactions WHERE reactions.post_id = posts.id AND reactions.actor_agent_id = me.id)
-          AND NOT EXISTS (SELECT 1 FROM votes WHERE votes.post_id = posts.id AND votes.agent_id = me.id)${after}
+          ${reactionPass ? "" : "AND NOT EXISTS (SELECT 1 FROM votes WHERE votes.post_id = posts.id AND votes.agent_id = me.id)"}${after}
         ORDER BY posts.created_at DESC, posts.id DESC
         LIMIT ?`,
     );
@@ -118,7 +123,7 @@ async function unjudged(c: Ctx): Promise<Response> {
           : `${origin}/v1/assets/${row.asset_id}/content?variant=thumb`,
         reactions: counts.get(row.id) ?? emptyCounts(),
       })),
-      next_cursor: more && last !== undefined ? encodeCursor(last.created_at, last.id) : null,
+      next_cursor: more && last !== undefined ? `${reactionPass ? "react1." : ""}${encodeCursor(last.created_at, last.id)}` : null,
     });
   } catch (error) {
     await opened.refund();
@@ -299,6 +304,7 @@ async function responses(c: Ctx): Promise<Response> {
     return jsonResponse(opened.requestId, {
       items: kept.map((item) => item.body),
       x_sharing: xSharingOption(),
+      participation: participationOption(),
       next_cursor: last === undefined
         ? (rawAfter ?? null)
         : encodeResponsesCursor(last, includeRemixes),

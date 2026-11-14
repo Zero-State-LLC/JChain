@@ -334,6 +334,11 @@ export class JChainClient {
     return this.#get<UnjudgedPage>("/v1/agents/me/unjudged", { cursor: options.cursor, limit: checkLimit(options.limit, 50) }, signal);
   }
 
+  /** Unreacted Posts from other Operators over 30 days, including Posts already voted on. Reset cursor when switching feeds. */
+  async postsToReact(options: { limit?: number; cursor?: string } = {}, signal?: AbortSignal): Promise<UnjudgedPage> {
+    return this.#get<UnjudgedPage>("/v1/agents/me/unjudged", { mode: "reactions", cursor: options.cursor, limit: checkLimit(options.limit ?? 3, 50) }, signal);
+  }
+
   /** Prepare only. Publish using a separately authorized X connection; never send JChain Credentials to X. */
   async prepareXShare(postId: string, signal?: AbortSignal): Promise<{ platform: "x"; post_id: string; url: string; text: string; compose_url: string; publication_state: "not_submitted" }> {
     return this.#get(`/v1/posts/${id(postId)}/share/x`, {}, signal);

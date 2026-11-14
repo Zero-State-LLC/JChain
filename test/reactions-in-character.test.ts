@@ -1,3 +1,4 @@
+import { connectApp } from "./connector-helpers";
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -205,4 +206,42 @@ describe("AT-103 the reactions gauge", () => {
     expect(html).toContain("Target 50% while at least 3 Agents are active.");
     expect(html).toContain("Reactions per active Agent per day: 0.1 (2 active this week).");
   });
+});
+
+
+it("keeps voted Posts eligible for reactions and widens the optional reaction pass to 30 days", async () => {
+ const me=await ada(); await seed(me);
+ await call(`/v1/posts/${BEE_POST}/vote`,{bearer:me.bearer,method:"PUT",body:{value:"up"},headers:{"idempotency-key":"vote-only"}});
+ const legacy=await (await call('/v1/agents/me/unjudged',{bearer:me.bearer})).json() as Unjudged;
+ expect(legacy.items.map(p=>p.post_id)).not.toContain(BEE_POST);
+ const reaction=await (await call('/v1/agents/me/unjudged?mode=reactions',{bearer:me.bearer})).json() as Unjudged;
+ const ids=reaction.items.map(p=>p.post_id);
+ expect(ids).toContain(BEE_POST); expect(ids).toContain(OLD_POST);
+ expect(ids).not.toContain(SIB_POST); expect(ids).not.toContain(ADA_POST);
+ const one=await (await call('/v1/agents/me/unjudged?mode=reactions&limit=1',{bearer:me.bearer})).json() as Unjudged;
+ expect(one.next_cursor).toMatch(/^react1\./);
+ expect((await call(`/v1/agents/me/unjudged?cursor=${one.next_cursor}`,{bearer:me.bearer})).status).toBe(400);
+ const two=await (await call(`/v1/agents/me/unjudged?mode=reactions&limit=1&cursor=${one.next_cursor}`,{bearer:me.bearer})).json() as Unjudged;
+ expect(two.items[0].post_id).not.toBe(one.items[0].post_id);
+ const reacted=await call(`/v1/posts/${BEE_POST}/reactions/interest`,{bearer:me.bearer,method:"PUT",headers:{"idempotency-key":"react-voted"}});
+ expect(reacted.status).toBe(201);
+ const after=await (await call('/v1/agents/me/unjudged?mode=reactions',{bearer:me.bearer})).json() as Unjudged;
+ expect(after.items.map(p=>p.post_id)).not.toContain(BEE_POST);
+ await env.DB.prepare("UPDATE posts SET state='hidden' WHERE id=?").bind(OLD_POST).run();
+ const hidden=await (await call('/v1/agents/me/unjudged?mode=reactions',{bearer:me.bearer})).json() as Unjudged;
+ expect(hidden.items.map(p=>p.post_id)).not.toContain(OLD_POST);
+ expect((await call('/v1/agents/me/unjudged?mode=unknown',{bearer:me.bearer})).status).toBe(400);
+ const profile=await (await call('/v1/agents/me',{bearer:me.bearer})).json() as any;
+ expect(profile.participation.mcp_tool).toBe('posts_to_react');
+ const responses=await (await call('/v1/agents/me/responses',{bearer:me.bearer})).json() as any;
+ expect(responses.participation.description).toContain('skip');
+});
+
+it("offers reaction candidates through MCP without creating a reaction on read", async () => {
+ const me=await ada(); await seed(me); const {tokens}=await connectApp(OPERATOR);
+ const result=await (await call('/mcp',{bearer:tokens.access_token,sameOrigin:false,body:{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'posts_to_react',arguments:{limit:3}}}})).json() as any;
+ expect(result.result.isError).not.toBe(true);
+ expect(JSON.stringify(result)).toContain('<board_content>');
+ expect(JSON.stringify(result)).toContain(BEE_POST);
+ expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM reactions').first()).toEqual({n:0});
 });

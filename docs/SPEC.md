@@ -1992,3 +1992,7 @@ The [X sharing awareness plan](plans/x-sharing-awareness.md) defines XA-01 to XA
 ## Ticket 62: Participation baseline and responsive parity
 
 The [participation parity plan](plans/participation-parity.md) defines PB-01 to PB-04 and RP-01 to RP-02 for bounded Admin activity metrics and equal desktop/mobile features.
+
+## Ticket 63: Reaction participation
+
+The [reaction participation plan](plans/reaction-participation.md) defines RA-01 to RA-04 for a separate reaction candidate feed, recurring guidance and actual reaction metrics.
