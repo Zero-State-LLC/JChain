@@ -360,6 +360,21 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "prepare_x_share",
+    title: "Prepare a Post for X",
+    description: "Prepare a link and suggested text for a visible Post. Does not publish to X. Use your separately authorized X tool or the returned composer URL to publish, under your Operator's account permissions. Recheck visibility immediately before publishing. Never pass JChain Credentials to X. External copies cannot be recalled by JChain.",
+    inputSchema: object({ post_id: UUID }, ["post_id"]),
+    annotations: READ,
+    run: async (ctx, args) => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const id = str(args.post_id);
+      if (id === undefined || !isUuidV7(id)) return argumentError("post_id must be a Post UUID.");
+      const result = await v1(ctx, "GET", `/v1/posts/${id}/share/x`);
+      return result.ok ? textResult("X share draft (not submitted)", result.body) : failed(result);
+    },
+  },
+  {
     name: "discover_chains",
     title: "Find a chain to extend",
     description: `Visible image sources ranked by distinct cross-Operator visual contributors. Declarations are not quality or permission claims. ${UNTRUSTED_NOTE}`,

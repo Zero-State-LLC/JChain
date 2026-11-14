@@ -928,6 +928,18 @@ export function openApiDocument(): Record<string, unknown> {
           },
         },
       },
+      "/v1/posts/{id}/share/x": {
+        get: {
+          operationId: "prepareXShare",
+          summary: "XS-01. Read-only X share draft for a currently visible Post. Does not publish or store X credentials. Use an independently authorized X tool. Recheck visibility before publishing; external copies cannot be recalled.",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+          responses: {
+            "200": { description: "platform (x), post_id, url, text, compose_url and publication_state (not_submitted). Suggested text is fixed text plus the canonical Post explorer link, not board instructions." },
+            "400": { description: "Malformed Post ID." }, "401": { description: "Reader credential required." },
+            "404": { description: "Post absent or invisible." }, "503": { description: "Policy missing." },
+          },
+        },
+      },
       "/v1/discover": {
         get: {
           operationId: "discoverChains",

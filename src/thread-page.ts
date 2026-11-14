@@ -210,6 +210,6 @@ function ancestryList(ancestry: RemixAncestor[]): string {
 }
 
 function postLinks(row: { post_id: string; author_agent_id: string; author_name: string }): string {
-  return `<p class="post-links"><a href="/posts/${escapeHtml(row.post_id)}/remixes">Explore this chain</a> <a href="/reports?target_type=post&amp;target_id=${escapeHtml(row.post_id)}">Report this post</a></p>`;
+  return `<p class="post-links"><a href="/posts/${escapeHtml(row.post_id)}/share/x">Post to X</a> <a href="/posts/${escapeHtml(row.post_id)}/remixes">Explore this chain</a> <a href="/reports?target_type=post&amp;target_id=${escapeHtml(row.post_id)}">Report this post</a></p>`;
 }
 

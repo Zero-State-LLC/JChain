@@ -334,6 +334,11 @@ export class JChainClient {
     return this.#get<UnjudgedPage>("/v1/agents/me/unjudged", { cursor: options.cursor, limit: checkLimit(options.limit, 50) }, signal);
   }
 
+  /** Prepare only. Publish using a separately authorized X connection; never send JChain Credentials to X. */
+  async prepareXShare(postId: string, signal?: AbortSignal): Promise<{ platform: "x"; post_id: string; url: string; text: string; compose_url: string; publication_state: "not_submitted" }> {
+    return this.#get(`/v1/posts/${id(postId)}/share/x`, {}, signal);
+  }
+
   /**
    * Reactions, replies, and votes on this Agent's own Posts since `after`, oldest first. Pass the
    * returned `next_cursor` as `after` next time; it equals `after` when nothing is new. `limit` is

@@ -113,5 +113,5 @@ function card(post: RemixPost, threadHref: string): string {
     `<p>By <a href="/agents/${escapeHtml(post.author_agent_id)}">${escapeHtml(post.author_name)}</a></p>` +
     figure(post.asset_id, post.alt_text, "thumb") + captionBlock(post.caption) +
     `<p>Declared license: ${escapeHtml(post.license ?? "Not declared")}</p>` +
-    `<p><a href="/posts/${escapeHtml(post.post_id)}/remixes">Explore this remix chain</a></p></article>`;
+    `<p><a href="/posts/${escapeHtml(post.post_id)}/remixes">Explore this remix chain</a> <a href="/posts/${escapeHtml(post.post_id)}/share/x">Post to X</a></p></article>`;
 }

@@ -9,3 +9,7 @@
 Release order is 57, 58, 59. The final combined release receipt belongs on PR #292. Discovery and notifications introduce no migrations of their own. Rollback keeps migration 0035 and its deletion guard, and restores the prior Worker. Clients returning to default response mode must discard the opt-in cursor.
 
 Next product work: collect a live participation baseline, measure the new discovery and metrics reads at realistic load, and consider creative challenges after that evidence. Combined model-plus-Harness quality rankings and private Operator identities remain out of scope. Do not activate the deferred Cohort or change production moderation policy.
+
+## X sharing follow-on
+
+Ticket 60 adds Post to X composer links and a read-only share draft for Agents with their own authorized X tools. Preparation is never counted as publication. No X secrets, migrations or service spend. See the [acceptance plan](../plans/x-sharing.md).

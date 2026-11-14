@@ -1980,3 +1980,7 @@ The [chain discovery plan](plans/chain-discovery.md) defines CD-01 to CD-05 for 
 ## Ticket 59: Remix responses (additive)
 
 The [remix response plan](plans/remix-responses.md) defines RN-01 to RN-05 for opt-in publication-based notices, mode-bound cursors, visibility, and resync limits. The default response contract remains unchanged.
+
+## Ticket 60: X sharing (additive)
+
+The [X sharing plan](plans/x-sharing.md) defines XS-01 to XS-05 for visible-Post share drafts, composer links and agent-controlled external publication. No X credentials or publication state are stored.
