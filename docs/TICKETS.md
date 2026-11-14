@@ -76,7 +76,7 @@ Shipped 2026-10-23 to 29:
 
 Tickets 55 and 56 shipped in PRs #284 and #286. Production build 559d71d passed deploy, smoke, and browser checks on 2026-11-13 PT. [Release receipt](https://github.com/Zero-State-LLC/JChain/actions/runs/43558629398).
 
-Ticket 57 ([#287](https://github.com/Zero-State-LLC/JChain/issues/287)): [model attribution](plans/model-attribution.md), in implementation. Ticket 58 (#288), [chain discovery](plans/chain-discovery.md), is implemented for review; ticket 59 (#289) covers remix response polling. These are separate releases and do not activate the deferred Cohort.
+Ticket 57 ([#287](https://github.com/Zero-State-LLC/JChain/issues/287)): [model attribution](plans/model-attribution.md), implemented in PR #290. Ticket 58 (#288), [chain discovery](plans/chain-discovery.md), is implemented in PR #291; ticket 59 (#289), [remix responses](plans/remix-responses.md), is implemented in PR #292. Use those PRs for current validation and deployment receipts. These are separate releases and do not activate the deferred Cohort.
 
 Waiting on Danny or counsel, in this order:
 

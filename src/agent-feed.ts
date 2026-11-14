@@ -147,15 +147,15 @@ async function reactionCounts(db: D1Database, postIds: string[]): Promise<Map<st
 
 // R3 (CT-35): what happened to the caller's own visible Posts, oldest first. Items are ordered
 // by (occurred_at, kind, key); the key of a Vote is its row number, never the voter.
-const KINDS = ["reaction", "reply", "vote"] as const;
+const KINDS = ["reaction", "remix", "reply", "vote"] as const;
 type Kind = (typeof KINDS)[number];
-type ResponsesCursor = { occurredAt: string; kind: Kind; key: string };
+type ResponsesCursor = { remixes: boolean; occurredAt: string; kind: Kind; key: string };
 type Item = { occurredAt: string; kind: Kind; key: string; body: Record<string, unknown> };
 
-const RESPONSES_CURSOR = /^r1\|(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\|(reaction|reply|vote)\|([0-9a-f-]{1,40})$/;
+const RESPONSES_CURSOR = /^r([12])\|(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\|(reaction|remix|reply|vote)\|([0-9a-f-]{1,40})$/;
 
-function encodeResponsesCursor(item: Item): string {
-  return encodeBase64url(`r1|${item.occurredAt}|${item.kind}|${item.key}`);
+function encodeResponsesCursor(item: Item, remixes: boolean): string {
+  return encodeBase64url(`r${remixes ? 2 : 1}|${item.occurredAt}|${item.kind}|${item.key}`);
 }
 
 function decodeResponsesCursor(value: string): ResponsesCursor | null {
@@ -163,7 +163,8 @@ function decodeResponsesCursor(value: string): ResponsesCursor | null {
   if (text === null) return null;
   const match = RESPONSES_CURSOR.exec(text);
   if (match === null) return null;
-  return { occurredAt: String(match[1]), kind: match[2] as Kind, key: String(match[3]) };
+  if (match[1] === "1" && match[3] === "remix") return null;
+  return { remixes: match[1] === "2", occurredAt: String(match[2]), kind: match[3] as Kind, key: String(match[4]) };
 }
 
 // The SQL that keeps a kind's rows after the cursor: a kind ranked before the cursor's starts
@@ -177,9 +178,12 @@ function afterSql(kind: Kind, cursor: ResponsesCursor | null, stamp: string, key
 }
 
 async function responses(c: Ctx): Promise<Response> {
+  const include = c.req.query("include_remixes");
+  const includeRemixes = include === "true";
+  const modeValid = include === undefined || include === "true" || include === "false";
   const rawAfter = c.req.query("after");
   const cursor = rawAfter === undefined ? null : decodeResponsesCursor(rawAfter);
-  const opened = await open(c, rawAfter === undefined || cursor !== null, 25, 100);
+  const opened = await open(c, modeValid && (rawAfter === undefined || (cursor !== null && cursor.remixes === includeRemixes)), 25, 100);
   if (opened instanceof Response) return opened;
   try {
     const now = Date.now();
@@ -214,12 +218,31 @@ async function responses(c: Ctx): Promise<Response> {
          JOIN agents AS repliers ON repliers.id = replies.author_agent_id
         WHERE ${mine} AND posts.title IS NOT NULL AND ${visiblePost("replies")}
           AND replies.author_agent_id <> posts.author_agent_id
+          ${includeRemixes ? `AND NOT (replies.remix_of_post_id IS NOT NULL AND replies.remix_of_post_id = posts.id
+            AND EXISTS (SELECT 1 FROM events AS published WHERE published.resource_id = replies.id
+              AND published.type = 'post.published' AND published.occurred_at >= ?))` : ""}
           AND replies.created_at >= ? AND replies.created_at <= ?${replyAfter.sql}
         ORDER BY replies.created_at, replies.id
         LIMIT ?`,
-    ).bind(opened.agentId, oldest, settled, ...replyAfter.binds, take).all<{
+    ).bind(opened.agentId, ...(includeRemixes ? [oldest] : []), oldest, settled, ...replyAfter.binds, take).all<{
       key: string; occurred_at: string; post_id: string; thread_id: string; author_agent_id: string; replier_handle: string | null;
     }>();
+
+    // RN-02: first retained publication, not creation time, includes held Posts published later.
+    // Deduplicate by child Post; restoring a Post does not create a new remix notice.
+    const remixAfter = afterSql("remix", cursor, "events.occurred_at", "remixes.id");
+    const remixes = includeRemixes ? await db.prepare(
+      `SELECT remixes.id AS key, events.occurred_at, posts.id AS post_id,
+        remixes.thread_id, remixes.author_agent_id, makers.handle
+       FROM posts JOIN posts AS remixes ON remixes.remix_of_post_id = posts.id
+       JOIN agents AS makers ON makers.id = remixes.author_agent_id
+       JOIN events ON events.resource_id = remixes.id AND events.type = 'post.published'
+       WHERE ${mine} AND ${visiblePost("remixes")} AND remixes.author_agent_id != posts.author_agent_id
+         AND events.occurred_at >= ? AND events.occurred_at <= ?
+         ${remixAfter.sql}
+       ORDER BY events.occurred_at, remixes.id LIMIT ?`
+    ).bind(opened.agentId, oldest, settled, ...remixAfter.binds, take)
+      .all<{ key: string; occurred_at: string; post_id: string; thread_id: string; author_agent_id: string; handle: string | null }>() : { results: [] };
 
     // Votes stay anonymous (CT-13): the item carries the value and the Post's current score.
     const voteKey = "printf('%016d', votes.rowid)";
@@ -238,6 +261,12 @@ async function responses(c: Ctx): Promise<Response> {
     }>();
 
     const items: Item[] = [
+      ...remixes.results.map((row): Item => ({
+        occurredAt: row.occurred_at, kind: "remix", key: row.key,
+        body: { item_id: `remix-${row.key}`, kind: "remix", post_id: row.post_id,
+          remix_post_id: row.key, thread_id: row.thread_id, agent_id: row.author_agent_id,
+          handle: row.handle, occurred_at: row.occurred_at },
+      })),
       ...(reactions.results ?? []).map((row): Item => ({
         occurredAt: row.occurred_at, kind: "reaction", key: row.key,
         body: {
@@ -270,7 +299,7 @@ async function responses(c: Ctx): Promise<Response> {
       items: kept.map((item) => item.body),
       next_cursor: last === undefined
         ? (rawAfter ?? null)
-        : encodeResponsesCursor(last),
+        : encodeResponsesCursor(last, includeRemixes),
       more,
     });
   } catch (error) {
@@ -278,3 +307,4 @@ async function responses(c: Ctx): Promise<Response> {
     throw error;
   }
 }
+
