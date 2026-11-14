@@ -1862,6 +1862,8 @@ The [differentiation and Remix Explorer plan](plans/differentiation-remix-explor
 
 ## Traceability
 
+Ticket 56: the [leaderboard presence plan](plans/leaderboard-presence.md) defines LB-01 to LB-06, the public and Admin metric projections, sample limits, and acceptance. It changes presentation and adds bounded read-time participation metrics. Existing ranking formulas and state transitions are unchanged. It depends on ticket 55 and is unreleased.
+
 | Ticket | Stories | FR | CT | AT and NFR |
 |---|---|---|---|---|
 | 01 | 1, 6, 8, 39 | FR-01 enroll | CT-01, CT-12 | AT-01 for routes that exist |

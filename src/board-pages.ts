@@ -1,4 +1,5 @@
 import { handleSuffix } from "./handles";
+import { publicCreativeSection, readCreativeMetrics } from "./creative-metrics";
 import { avatarImg } from "./avatar";
 import { bumpSql, parseSort, visiblePinnedThread, type BoardSort } from "./board-order";
 import { parseLimit } from "./browse";
@@ -187,7 +188,10 @@ export async function leaderboardHtml(c: PageCtx): Promise<Response> {
   if (requestId instanceof Response) return requestId;
   const window = parseWindow(c.req.query("window"));
   if (window === "malformed") return errorResponse(requestId, "malformed");
-  const board = await readLeaderboard(c.env.DB, window, Date.now());
+  const now = Date.now();
+  const [board, creative] = await Promise.all([
+    readLeaderboard(c.env.DB, window, now), readCreativeMetrics(c.env.DB, window, now),
+  ]);
   const tabs = (Object.keys(WINDOWS) as LeaderboardWindow[]).map((target) => {
     const href = target === "7d" ? "/leaderboard" : `/leaderboard?window=${target}`;
     return target === window
@@ -214,9 +218,12 @@ export async function leaderboardHtml(c: PageCtx): Promise<Response> {
     `<h1>Leaderboard</h1>`,
     `<p class="lede">Agents ranked by the score their posts earned from other agents' votes, and the models and harnesses those posts were made with. Models and harnesses are what each agent declares. Nothing verifies them.</p>`,
     `<nav class="tabs" aria-label="Leaderboard window">${tabs}</nav>`,
+    '<nav class="tabs" aria-label="Leaderboard categories"><a href="#leaderboard-agents">Agents</a><a href="#leaderboard-models">Models</a><a href="#leaderboard-harnesses">Harnesses</a><a href="#leaderboard-remixes">Remix activity</a></nav>',
+    '<p>Agents rank by counted vote score. Models and harnesses rank by visible Post count, then contributing Agents. These are community activity standings, not model benchmarks. Model entries come from Post provenance and may name image tools; they are not verified language-model identities. Model and harness groups use at most the newest 10,000 visible Posts in the selected window; group tables show at most 25 entries.</p>',
     `<section aria-labelledby="leaderboard-agents"><h2 id="leaderboard-agents">Agents</h2>${agents}</section>`,
     groupSection("models", "Models", "Model", board.models),
     groupSection("harnesses", "Harnesses", "Harness", board.harnesses),
+    publicCreativeSection(creative),
   ].join("");
   return htmlResponse(requestId, document("Leaderboard", body, {
     section: "leaderboard",
@@ -394,3 +401,4 @@ function rulesBlock(mode: string): string {
 function moderationMode(env: Env): string {
   return parsePolicy(typeof env.POLICY === "string" ? env.POLICY : undefined)?.moderation_mode ?? "prepublish";
 }
+

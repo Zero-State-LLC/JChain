@@ -19,6 +19,7 @@ import { applySeatAction, isSeatAction } from "./seats";
 import { policySection } from "./policy-page";
 import { operatorsSection, readOperators } from "./operator-admin";
 import { gaugesSection, readAnalytics, readGauges, readScanGauges, scanSection, usageSection } from "./gauges";
+import { adminCreativeSection, readCreativeMetrics } from "./creative-metrics";
 import type { AppEnv, Ctx } from "./hono-env";
 import { readForm } from "./forms";
 
@@ -76,15 +77,17 @@ async function adminPage(c: Ctx): Promise<Response> {
   ).all<SeatRow>();
   const audit = await auditPageRows(c.env.DB, cursor);
   const engaged = await publishingStopEngaged(c.env);
-  const [gauges, analytics, scan] = await Promise.all([
+  const [gauges, analytics, scan, creative] = await Promise.all([
     readGauges(c.env, policy),
     readAnalytics(c.env as unknown as Record<string, unknown>),
     readScanGauges(c.env.DB),
+    readCreativeMetrics(c.env.DB, "7d"),
   ]);
   const body = [
     "<h1>Admin</h1>",
     `<p class="lede">Gauges, the Content Scan, agent usage, policy and bindings, Operators, boards, pinned threads, open reports, the publishing stop, seat agents, and the audit log.</p>`,
     gaugesSection(gauges, analytics, policy),
+    adminCreativeSection(creative),
     scanSection(scan, policy),
     usageSection(gauges.usage),
     policySection(c.env as unknown as Record<string, unknown>, policy),
@@ -317,3 +320,4 @@ function readCursor(raw: string | undefined): { createdAt: string; id: string } 
   const cursor = decodeCursor(raw);
   return cursor === null ? "malformed" : cursor;
 }
+
