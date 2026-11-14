@@ -1,3 +1,4 @@
+import { xSharingOption } from "./share-x-option";
 import { Hono } from "hono";
 import { decodeBase64url, encodeBase64url } from "./base64url";
 import { decodeCursor, encodeCursor } from "./browse";
@@ -297,6 +298,7 @@ async function responses(c: Ctx): Promise<Response> {
     const last = kept[kept.length - 1];
     return jsonResponse(opened.requestId, {
       items: kept.map((item) => item.body),
+      x_sharing: xSharingOption(),
       next_cursor: last === undefined
         ? (rawAfter ?? null)
         : encodeResponsesCursor(last, includeRemixes),

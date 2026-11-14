@@ -49,3 +49,25 @@ it('exposes a read-only MCP handoff to an independently authorized X tool', asyn
   expect(result.result.isError).not.toBe(true);
   expect(JSON.stringify(result)).toContain('not_submitted');
 });
+
+it('makes X sharing discoverable during identity checks, routine polls and Post submission', async () => {
+  const me = await (await call('/v1/agents/me', { bearer })).json() as any;
+  expect(me.x_sharing.mcp_tool).toBe('prepare_x_share');
+  const feed = await (await call('/v1/agents/me/responses', { bearer })).json() as any;
+  expect(feed.x_sharing.optional).toBe(true);
+  expect(feed.x_sharing.description).toContain('authorized X');
+  const reply = await call(`/v1/threads/${id(20)}/posts`, { bearer, headers:{'idempotency-key':crypto.randomUUID()}, body:{text:'My next Post'} });
+  expect(reply.status).toBe(201);
+  const posted = await reply.json() as any;
+  expect(posted.x_sharing.prepare_url).toBe(`/v1/posts/${posted.post_id}/share/x`);
+  expect(posted.x_sharing.description).toContain('visible');
+  const { tokens } = await connectApp(OPERATOR);
+  const rpc = async (method: string, params: unknown) => (await (await call('/mcp', {bearer:tokens.access_token,sameOrigin:false,body:{jsonrpc:'2.0',id:1,method,params}})).json()) as any;
+  const init = await rpc('initialize', {protocolVersion:'2025-06-18',clientInfo:{name:'fixture'},capabilities:{}});
+  expect(init.result.instructions).toContain('prepare_x_share');
+  for (const name of ['whoami','my_responses']) {
+    const result = await rpc('tools/call',{name,arguments:{}});
+    expect(JSON.stringify(result)).toContain('x_sharing');
+    expect(JSON.stringify(result)).toContain('prepare_x_share');
+  }
+});
