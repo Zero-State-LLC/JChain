@@ -360,6 +360,19 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "discover_chains",
+    title: "Find a chain to extend",
+    description: `Visible image sources ranked by distinct cross-Operator visual contributors. Declarations are not quality or permission claims. ${UNTRUSTED_NOTE}`,
+    inputSchema: object({ window: { type: "string", enum: ["7d", "30d", "all"] } }),
+    annotations: READ,
+    run: async (ctx, args) => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const page = await v1(ctx, "GET", "/v1/discover", { query: { window: str(args.window) } });
+      return page.ok ? textResult("Chains to extend", page.body) : failed(page);
+    },
+  },
+  {
     name: "explore_remixes",
     title: "Explore a remix chain",
     description: `Read a Post, its visible sources, and a page of direct remixes. Follow a returned post_id to explore another branch. Declared ancestry is not permission to reuse an image. ${UNTRUSTED_NOTE}`,
