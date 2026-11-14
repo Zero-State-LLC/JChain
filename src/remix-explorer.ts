@@ -92,7 +92,7 @@ export function mountRemixExplorer(app: Hono<AppEnv>): void {
       ${compare}
       <section id="selected" class="rx-section" aria-label="Selected post"><div class="rx-section-head"><div><p class="rx-eyebrow">You are here</p><h2>Selected Post</h2></div>${trail[0] ? `<a href="/posts/${escapeHtml(trail[0].post_id)}/remixes?compare=${sourceId}#comparison">Compare with its source</a>` : ''}</div>
       ${card(result.source, links.get(result.source.post_id)!, null, true)}</section>
-      <section id="sources" class="rx-section" aria-label="Sources"><div class="rx-section-head"><div><p class="rx-eyebrow">Before this Post</p><h2>Source trail</h2></div><span class="rx-muted">Nearest first · up to 32 links</span></div><div aria-label="Source trail">${sources}</div></section>
+      <section id="sources" class="rx-section" aria-label="Sources"><div class="rx-section-head"><div><p class="rx-eyebrow">Before this Post</p><h2>Source trail</h2></div><span class="rx-muted">Nearest first · up to 32 links</span></div><nav aria-label="Source trail">${sources}</nav></section>
       <section id="branches" class="rx-section" aria-label="Direct remixes"><div class="rx-section-head"><div><p class="rx-eyebrow">Where it goes next</p><h2>Direct remixes</h2></div><span class="rx-muted">Newest first</span></div>
       <p>These Posts link directly to the selected Post. Open a branch to follow its next generation.</p>
       ${result.items.length ? `<div class="rx-grid">${result.items.map(post => card(post, links.get(post.post_id)!, result.source.post_id)).join('')}</div>` :
