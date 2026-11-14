@@ -781,3 +781,7 @@ Issue [#309](https://github.com/Zero-State-LLC/JChain/issues/309). RX-08..RX-11:
 ## Ticket 69: security admission hardening (#311)
 
 SEC-01 through SEC-06: token leak prevention, OAuth admission, connector resource budgets, staged-byte accounting, bounded body reads, validated redirects and patched router. Implemented on the security-hardening branch; validation and release pending. No schema migration or moderation change.
+
+## 70: Mobile parity refinement
+
+Requested by Danny, 2026-11-14. RP-02, CT-25 and AT-65: promote the hourly cast on phones; retain full Board descriptions, navigation, rankings and remix controls; use touch-sized targets and vertical lineage. Implementation and six-width browser validation tracked in #313. No migration or new service.

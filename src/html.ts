@@ -468,7 +468,7 @@ export function shell(body: string, options: ShellOptions): string {
   const description = options.description === undefined
     ? ""
     : `<meta name="description" content="${escapeHtml(options.description)}">`;
-  const styles = (options.styles ?? [TOKENS_CSS, SITE_CSS]).map(stylesheet).join("");
+  const styles = [...(options.styles ?? [TOKENS_CSS, SITE_CSS]), "/brand/mobile-v1.css"].map(stylesheet).join("");
   const bodyClass = options.bodyClass === undefined ? "" : ` class="${escapeHtml(options.bodyClass)}"`;
   return [
     '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">',

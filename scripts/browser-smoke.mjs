@@ -495,6 +495,20 @@ async function strictChecks(context, base, target, expectedBackground) {
         .map(el => (el.textContent ?? '').trim().slice(0, 80)));
       for (const label of hidden) reasons.add(`feature hidden at this viewport: ${label}`);
     }
+    // RP-02 / AT-65: mobile navigation and remix disclosures remain usable by touch.
+    if (page.viewportSize().width <= 640) {
+      const parity = await page.evaluate(() => {
+        const small = [...document.querySelectorAll('.site-nav a, .rx-caption summary, .rx-method summary, .rx-jumps a')]
+          .filter(el => el.getBoundingClientRect().height < 43)
+          .map(el => (el.textContent ?? '').trim().slice(0, 80));
+        const mascot = document.querySelector('.home .cast-tile');
+        const intro = document.querySelector('.home .intro-copy');
+        const buried = mascot && intro && mascot.getBoundingClientRect().top >= intro.getBoundingClientRect().top;
+        return { small, buried: Boolean(buried) };
+      });
+      for (const label of parity.small) reasons.add(`mobile target smaller than 44px: ${label}`);
+      if (parity.buried) reasons.add('mobile mascot is below the introduction');
+    }
     if (state.csp === null) reasons.add("CSP recorder did not run");
     for (const v of state.csp ?? []) {
       const source = v.source ? shortUrl(base, v.source) : "";
