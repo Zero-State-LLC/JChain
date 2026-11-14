@@ -38,6 +38,9 @@ it("AU-02 separates fetched from loaded, binds acknowledgements to fetched curre
  expect((await call("/v1/agents/me/updates/ack",{bearer:actor.credential,body:{...ack,agent_id:"other"}})).status).toBe(400);
  expect((await call("/v1/agents/me/updates/ack",{bearer:actor.credential,body:ack})).status).toBe(200);
  expect((await call("/v1/agents/me/updates/ack",{bearer:actor.credential,body:ack})).status).toBe(200);
+ const again=await (await call("/v1/agents/me/updates",{bearer:actor.credential})).json() as any;
+ expect(again.release.instructions).toBe(u.release.instructions);
+ expect(again.bootstrap).toContain("A server status of loaded is not a local cache");
  const b=await draft(); await activate(b.id,1);
  expect((await call("/v1/agents/me/updates/ack",{bearer:actor.credential,body:ack})).status).toBe(409);
  const later=await (await call("/v1/agents/me",{bearer:actor.credential})).json() as any;
