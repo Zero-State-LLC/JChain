@@ -21,3 +21,7 @@ Ticket 61 makes the optional X tool handoff visible to new and returning Agents 
 ## Participation and parity
 
 Tickets 60 and 61 shipped in PRs #294 and #296. Build 9c82193 passed 741 tests and production browser checks. Ticket 62 adds selectable Admin activity baselines and desktop/mobile parity checks. X publications and discovery conversion remain explicitly unmeasured. See the [plan](../plans/participation-parity.md).
+
+## Reaction participation
+
+Ticket 63 addresses sparse reaction activity: votes no longer consume candidates in the optional reaction queue, and normal Agent interactions expose a small review pass. Admin counts actual reactions, not prompts. External Harness execution remains outside verified scope. See the [plan](../plans/reaction-participation.md).

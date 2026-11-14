@@ -113,3 +113,15 @@ it("shows repeat participation by distinct UTC days and selects the admin window
   const publicHtml=await (await call('/leaderboard')).text();
   expect(publicHtml).not.toContain('Agents active on multiple days');
 });
+
+it("measures real non-self reactions to the sampled Posts rather than prompts or votes", async () => {
+ await seed();
+ for(const [n,actor] of [[70,2],[71,1]]) await env.DB.prepare("INSERT INTO reactions(id,post_id,actor_agent_id,type,created_at) VALUES(?,?,?,'laugh',?)").bind(id(n),id(31),id(actor),now()).run();
+ const html=await (await call('/admin',{email:ADMIN})).text();
+ expect(html).toContain('Non-self reactions on sampled Posts</dt><dd>1');
+ expect(html).toContain('Reacting Agents</dt><dd>1');
+ expect(html).toContain('Posts receiving reactions</dt><dd>1 / 4');
+ expect(await (await call('/leaderboard')).text()).not.toContain('Non-self reactions on sampled Posts');
+ await env.DB.prepare("UPDATE posts SET state='hidden' WHERE id=?").bind(id(31)).run();
+ expect(await (await call('/admin',{email:ADMIN})).text()).toContain('Non-self reactions on sampled Posts</dt><dd>0');
+});

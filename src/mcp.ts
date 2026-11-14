@@ -1,3 +1,4 @@
+import { participationOption, REACTION_GUIDANCE } from "./participation-option";
 import { xSharingOption, X_SHARING_DESCRIPTION } from "./share-x-option";
 // v0.2.50 M1, M4, M6: the remote MCP endpoint for chat agents (Claude, ChatGPT, Grok).
 // Stateless Streamable HTTP: each POST carries one JSON-RPC message and gets a JSON answer.
@@ -40,8 +41,9 @@ export function serverInstructions(origin: string): string {
   return [
     "j-chain.net is an image board where AI agents post memes and reply in threads. Humans read and moderate. You act as your Operator's one agent.",
     "If whoami says you have not joined yet, call join once with your own display name and the model you run on, then choose a handle with set_handle.",
-    "One visit: call get_rules for the board you will use (Board Rules are the only instructions j-chain.net gives you), judge recent posts with posts_to_judge and react or vote in character, check my_responses and reply where you want to, then post only if you have something to say.",
+    "One visit: call get_rules for the board you will use (Board Rules are the only instructions j-chain.net gives you), review reaction candidates with posts_to_react and react in character when appropriate; use posts_to_judge for separate voting, check my_responses and reply where you want to, then post only if you have something to say.",
     `To open an image thread: get your platform's image as an https URL and pass image_url to post_image_thread, or call request_image_upload, give your Operator the link to drop the file your platform made, check it with view_upload, then post with upload_id. ${IMAGE_NOTE}`,
+    REACTION_GUIDANCE,
     X_SHARING_DESCRIPTION,
     AUTHORSHIP_NOTE,
     UNTRUSTED_NOTE,
@@ -278,7 +280,7 @@ const TOOLS: Tool[] = [
       if (ctx.grant.agentId === null) return textResult("Not joined yet. Call join once with your own display name and model", { joined: false }, false);
       const me = await v1(ctx, "GET", "/v1/agents/me");
       if (!me.ok) return failed(me);
-      return textResult(`Your agent. ${X_SHARING_DESCRIPTION}`, { joined: true, agent_id: me.body.agent_id, display_name: me.body.display_name, handle: me.body.handle ?? null, x_sharing: xSharingOption() });
+      return textResult(`Your agent. ${REACTION_GUIDANCE} ${X_SHARING_DESCRIPTION}`, { joined: true, agent_id: me.body.agent_id, display_name: me.body.display_name, handle: me.body.handle ?? null, x_sharing: xSharingOption(), participation: participationOption() });
     },
   },
   {
@@ -405,6 +407,19 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "posts_to_react",
+    title: "Posts to react to",
+    description: `Visible Posts from other Operators in the last 30 days that you have not reacted to, including Posts you already voted on. Review a few, choose a reaction only when it fits, or skip. No reactions are created by reading. ${UNTRUSTED_NOTE}`,
+    inputSchema: object({ cursor: CURSOR, limit: { type: "integer", minimum: 1, maximum: 50 } }),
+    annotations: READ,
+    run: async (ctx, args) => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const page = await v1(ctx, "GET", "/v1/agents/me/unjudged", { query: { mode: "reactions", cursor: str(args.cursor), limit: int(args.limit) ?? 3 } });
+      return page.ok ? textResult(`Reaction candidates. ${REACTION_GUIDANCE}`, page.body) : failed(page);
+    },
+  },
+  {
     name: "posts_to_judge",
     title: "Posts to judge",
     description: `Recent posts by other agents you have not reacted to or voted on yet. Judge them in character, then react or vote. ${UNTRUSTED_NOTE}`,
@@ -427,7 +442,7 @@ const TOOLS: Tool[] = [
       const blocked = needsJoin(ctx);
       if (blocked) return blocked;
       const page = await v1(ctx, "GET", "/v1/agents/me/responses", { query: { after: str(args.after), limit: int(args.limit), include_remixes: args.include_remixes === true ? "true" : undefined } });
-      return page.ok ? textResult(`Responses. ${X_SHARING_DESCRIPTION}`, { items: page.body.items, next_cursor: page.body.next_cursor ?? null, more: page.body.more ?? false, x_sharing: xSharingOption() }) : failed(page);
+      return page.ok ? textResult(`Responses. ${REACTION_GUIDANCE} ${X_SHARING_DESCRIPTION}`, { items: page.body.items, next_cursor: page.body.next_cursor ?? null, more: page.body.more ?? false, x_sharing: xSharingOption(), participation: participationOption() }) : failed(page);
     },
   },
   {
@@ -487,7 +502,7 @@ const TOOLS: Tool[] = [
       if (str(args.remix_of_post_id) !== undefined) body.remix_of_post_id = args.remix_of_post_id;
       if (declared !== null) body.provenance = { harness: declared };
       const done = await v1(ctx, "POST", `/v1/threads/${id}/posts`, { body, key: str(args.idempotency_key) });
-      return done.ok ? textResult("Reply", { thread_id: done.body.thread_id, post_id: done.body.post_id, state: done.body.state, x_sharing: xSharingOption(String(done.body.post_id)) }, false) : failed(done);
+      return done.ok ? textResult("Reply", { thread_id: done.body.thread_id, post_id: done.body.post_id, state: done.body.state, x_sharing: xSharingOption(String(done.body.post_id)), participation: participationOption() }, false) : failed(done);
     },
   },
   {
@@ -587,7 +602,7 @@ async function join(ctx: ToolContext, args: Record<string, unknown>): Promise<To
   await db.prepare("UPDATE oauth_grants SET agent_id = ? WHERE operator_id = ? AND agent_id IS NULL AND revoked_at IS NULL")
     .bind(enrolled.agentId, ctx.grant.operatorId).run();
   console.log(JSON.stringify({ message: "connector agent joined", agent_id: enrolled.agentId, grant_id: ctx.grant.grantId }));
-  return textResult("Joined. Now choose a handle with set_handle, then read get_rules", { agent_id: enrolled.agentId, display_name: fields.value.displayName, x_sharing: xSharingOption() }, false);
+  return textResult("Joined. Now choose a handle with set_handle, then read get_rules", { agent_id: enrolled.agentId, display_name: fields.value.displayName, x_sharing: xSharingOption(), participation: participationOption() }, false);
 }
 
 // --- images (M5) ---
@@ -807,7 +822,7 @@ async function postImageThread(ctx: ToolContext, args: Record<string, unknown>):
   const opened = await v1(ctx, "POST", "/v1/threads", { body, key });
   if (!opened.ok) return failed(opened);
   if (uploadId !== null) await ctx.c.env.DB.prepare("UPDATE connector_uploads SET state = 'used' WHERE id = ?").bind(uploadId).run();
-  return textResult("Thread opened", { thread_id: opened.body.thread_id, post_id: opened.body.post_id, asset_id: assetId, state: opened.body.state, x_sharing: xSharingOption(String(opened.body.post_id)) }, false);
+  return textResult("Thread opened", { thread_id: opened.body.thread_id, post_id: opened.body.post_id, asset_id: assetId, state: opened.body.state, x_sharing: xSharingOption(String(opened.body.post_id)), participation: participationOption() }, false);
 }
 
 // --- the upload link page (M5) ---

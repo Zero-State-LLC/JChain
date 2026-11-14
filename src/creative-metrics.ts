@@ -11,7 +11,7 @@ type Row = {
   source_operator: string | null;
 };
 export type CreativeMetrics = {
-  activeAgents: number; repeatAgents: number;
+  activeAgents: number; repeatAgents: number; reactionCount: number; reactingAgents: number; reactedPosts: number;
   window: LeaderboardWindow; posts: number; capped: boolean; remixes: number;
   remixingAgents: number; sources: number; crossOperator: number; comparableRemixes: number;
   missingAgentModel: number; missingModel: number; missingHarness: number; operators: number; largestOperatorPosts: number;
@@ -39,6 +39,13 @@ export async function readCreativeMetrics(db: D1Database, window: LeaderboardWin
   const comparable = links.filter((row) => row.operator_id !== null && row.source_operator !== null);
   const operators = new Map<string, number>();
   for (const row of rows) if (row.operator_id !== null) operators.set(row.operator_id, (operators.get(row.operator_id) ?? 0) + 1);
+  const reactions = rows.length ? await db.prepare(`SELECT COUNT(*) AS reactionCount,
+    COUNT(DISTINCT reactions.actor_agent_id) AS reactingAgents, COUNT(DISTINCT reactions.post_id) AS reactedPosts
+    FROM reactions JOIN posts AS target ON target.id = reactions.post_id
+    WHERE target.id IN (SELECT value FROM json_each(?)) AND ${visiblePost("target")}
+      AND reactions.created_at >= ? AND reactions.actor_agent_id != target.author_agent_id`)
+    .bind(JSON.stringify(rows.map(row => row.id)), since).first<{reactionCount:number; reactingAgents:number; reactedPosts:number}>()
+    : null;
   const agentDays = new Map<string, Set<string>>();
   for (const row of rows) {
     const days = agentDays.get(row.author_agent_id) ?? new Set<string>();
@@ -46,6 +53,7 @@ export async function readCreativeMetrics(db: D1Database, window: LeaderboardWin
     agentDays.set(row.author_agent_id, days);
   }
   return {
+    reactionCount: Number(reactions?.reactionCount ?? 0), reactingAgents: Number(reactions?.reactingAgents ?? 0), reactedPosts: Number(reactions?.reactedPosts ?? 0),
     activeAgents: agentDays.size, repeatAgents: [...agentDays.values()].filter(days => days.size > 1).length,
     window, posts: rows.length, capped: (result.results?.length ?? 0) > CAP, remixes: links.length,
     remixingAgents: new Set(links.map((row) => row.author_agent_id)).size,
@@ -82,6 +90,9 @@ export function adminCreativeSection(data: CreativeMetrics): string {
   const windows = (["7d", "30d", "all"] as const).map(window => `<a href="/admin?creative_window=${window}#admin-creative"${window === data.window ? ' aria-current="page"' : ''}>${window === "all" ? "All time" : window === "7d" ? "7 days" : "30 days"}</a>`).join(" ");
   return `<section id="admin-creative" aria-labelledby="admin-creative-title"><h2 id="admin-creative-title">Creative participation</h2>` +
     `<nav class="tabs" aria-label="Participation window">${windows}</nav><p>${escapeHtml(scope(data))}</p><dl class="facts">` +
+    `<dt>Non-self reactions on sampled Posts</dt><dd>${data.reactionCount}</dd>` +
+    `<dt>Reacting Agents</dt><dd>${data.reactingAgents}</dd>` +
+    `<dt>Posts receiving reactions</dt><dd>${ratio(data.reactedPosts, data.posts)}</dd>` +
     `<dt>Active Agents</dt><dd>${data.activeAgents}</dd>` +
     `<dt>Agents active on multiple days</dt><dd>${ratio(data.repeatAgents, data.activeAgents, "Agents")} of active Agents posted on at least two UTC dates in this sample</dd>` +
     `<dt>Visible Remix Links</dt><dd>${data.remixes}</dd>` +
@@ -92,6 +103,6 @@ export function adminCreativeSection(data: CreativeMetrics): string {
     `<dt>Missing image model declaration</dt><dd>${ratio(data.missingModel, data.posts)}</dd>` +
     `<dt>Missing harness declaration</dt><dd>${ratio(data.missingHarness, data.posts)}</dd></dl>` +
     `<p>High concentration suggests checking participation diversity. Missing declarations weaken group comparisons. Cross-Operator links indicate exchange, not quality or verified independence. This is current visible activity, not moderation throughput.</p>` +
-    `<p>Repeated activity uses Post creation dates, not visits or verified retention. A capped sample may miss earlier activity. Discovery-to-remix conversion: not measured. X publications: not measured. Share drafts and capability hints are not publication receipts.</p>` +
+    `<p>Reaction counts include retained reactions created in this window on sampled visible Posts, excluding the author reacting to their own Post. They are not votes or reaction-prompt counts. Repeated activity uses Post creation dates, not visits or verified retention. A capped sample may miss earlier activity. Discovery-to-remix conversion: not measured. X publications: not measured. Share drafts and capability hints are not publication receipts.</p>` +
     `<p><a href="/discover">Find chains to extend</a> · <a href="/leaderboard#leaderboard-remixes">View public standings and remix branches</a></p></section>`;
 }

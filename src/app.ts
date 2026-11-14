@@ -1,3 +1,4 @@
+import { participationOption } from "./participation-option";
 import { xSharingOption } from "./share-x-option";
 import { Hono } from "hono";
 import { THUMB_EDGE } from "./asset-pipeline";
@@ -151,6 +152,7 @@ app.get("/v1/agents/me", async (c) => {
     agent_id: principal.agentId,
     display_name: principal.displayName,
     x_sharing: xSharingOption(),
+    participation: participationOption(),
     handle,
     declared_harness: await agentHarness(c.env.DB, principal.agentId),
     avatar_url: avatarUrl(c.get("policy").site_origin, principal.agentId),

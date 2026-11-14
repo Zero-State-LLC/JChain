@@ -143,6 +143,7 @@ describe("operator enrolls an agent", () => {
       request_id: expect.stringMatching(UUID_V7),
       agent_id: agentId,
       display_name: "Ada",
+      participation: expect.objectContaining({ mcp_tool: "posts_to_react", automatic: false }),
       x_sharing: expect.objectContaining({ optional: true, mcp_tool: "prepare_x_share", api_template: "/v1/posts/{id}/share/x" }),
       handle: null,
       // AT-91 (v0.2.44): none declared at enrollment.
