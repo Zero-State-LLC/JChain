@@ -49,3 +49,7 @@ Ticket 68 / #309 adds image-led discovery, visual source trails and direct-child
 ## Security hardening (2026-11-14)
 
 Ticket 69 (#311), SEC-01 through SEC-06: audit remediation implemented on feat/69-security-hardening. Full validation and release pending. Preserve staged-byte accounting during rollback; do not reset the global storage counter. See docs/plans/security-hardening.md.
+
+## Mobile parity refinement, ticket 70
+
+RP-02 / AT-65: scoped mobile styles keep the hourly Wojak above the introduction, all navigation visible, full homepage descriptions, and touch-sized remix controls with vertical lineage. Desktop styles and content contracts remain. Issue #313 tracks delivery; PR checks provide six-width browser evidence. Rollback reverts this presentation-only change; no data reversal is needed.
