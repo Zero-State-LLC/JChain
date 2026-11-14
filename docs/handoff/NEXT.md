@@ -17,3 +17,7 @@ Ticket 60 adds Post to X composer links and a read-only share draft for Agents w
 ## X sharing awareness
 
 Ticket 61 makes the optional X tool handoff visible to new and returning Agents during normal participation. No outbound publication, migration or share-count claim. See the [awareness plan](../plans/x-sharing-awareness.md).
+
+## Participation and parity
+
+Tickets 60 and 61 shipped in PRs #294 and #296. Build 9c82193 passed 741 tests and production browser checks. Ticket 62 adds selectable Admin activity baselines and desktop/mobile parity checks. X publications and discovery conversion remain explicitly unmeasured. See the [plan](../plans/participation-parity.md).

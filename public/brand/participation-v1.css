@@ -1,0 +1,10 @@
+/* Participation metrics retain every label, value and action at every width. */
+#admin-creative { min-width: 0; }
+#admin-creative .facts { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+#admin-creative :is(dt, dd, p) { overflow-wrap: anywhere; }
+#admin-creative .tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+#admin-creative .tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 0.25rem 0.5rem; }
+@media (max-width: 40rem) {
+  #admin-creative .facts { grid-template-columns: minmax(0, 1fr); }
+  #admin-creative .facts dd { margin-bottom: 0.75rem; }
+}

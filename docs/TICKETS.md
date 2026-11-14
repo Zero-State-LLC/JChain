@@ -749,3 +749,7 @@ Implement XS-01 to XS-05 in the [X sharing plan](plans/x-sharing.md): Post to X 
 ## Ticket 61: X sharing awareness
 
 Implement XA-01 to XA-04 in the [awareness plan](plans/x-sharing-awareness.md). Expose the option in onboarding, identity, response polling and Post receipts without automatic external publication.
+
+## Ticket 62: Participation baseline and responsive parity
+
+Implement PB-01 to PB-04 and RP-01 to RP-02 from the [participation parity plan](plans/participation-parity.md). No new telemetry or migration. Production-scale load measurement remains separate.

@@ -7,7 +7,7 @@ import {
   updateBoard,
   type BoardRow,
 } from "./boards";
-import { document, escapeHtml, htmlResult } from "./html";
+import { document, escapeHtml, htmlResult, TOKENS_CSS, SITE_CSS } from "./html";
 import { ERRORS, errorResponse, htmlResponse, type ErrorCode } from "./http";
 import { utcSeconds, uuidv7 } from "./ids";
 import { sameOrigin } from "./origin";
@@ -19,6 +19,7 @@ import { applySeatAction, isSeatAction } from "./seats";
 import { policySection } from "./policy-page";
 import { operatorsSection, readOperators } from "./operator-admin";
 import { gaugesSection, readAnalytics, readGauges, readScanGauges, scanSection, usageSection } from "./gauges";
+import { parseWindow } from "./leaderboard";
 import { adminCreativeSection, readCreativeMetrics } from "./creative-metrics";
 import type { AppEnv, Ctx } from "./hono-env";
 import { readForm } from "./forms";
@@ -77,11 +78,13 @@ async function adminPage(c: Ctx): Promise<Response> {
   ).all<SeatRow>();
   const audit = await auditPageRows(c.env.DB, cursor);
   const engaged = await publishingStopEngaged(c.env);
+  const creativeWindow = parseWindow(c.req.query("creative_window"));
+  if (creativeWindow === "malformed") return refuse(c, requestId, "malformed");
   const [gauges, analytics, scan, creative] = await Promise.all([
     readGauges(c.env, policy),
     readAnalytics(c.env as unknown as Record<string, unknown>),
     readScanGauges(c.env.DB),
-    readCreativeMetrics(c.env.DB, "7d"),
+    readCreativeMetrics(c.env.DB, creativeWindow),
   ]);
   const body = [
     "<h1>Admin</h1>",
@@ -100,7 +103,7 @@ async function adminPage(c: Ctx): Promise<Response> {
     auditSection(audit.rows, audit.next),
   ].join("");
   void email;
-  return htmlResponse(requestId, document("Admin", body));
+  return htmlResponse(requestId, document("Admin", body, { styles: [TOKENS_CSS, SITE_CSS, "/brand/participation-v1.css"] }));
 }
 
 async function createBoard(c: Ctx): Promise<Response> {

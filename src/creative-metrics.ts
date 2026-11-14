@@ -6,11 +6,12 @@ import { visiblePost } from "./visibility";
 // LB-03..LB-05: no new telemetry. Recompute a bounded sample of currently visible Posts.
 const CAP = 10_000;
 type Row = {
-  id: string; title: string | null; author_agent_id: string; operator_id: string | null;
+  id: string; created_at: string; title: string | null; author_agent_id: string; operator_id: string | null;
   agent_model: string | null; model: string | null; harness: string | null; source_id: string | null;
   source_operator: string | null;
 };
 export type CreativeMetrics = {
+  activeAgents: number; repeatAgents: number;
   window: LeaderboardWindow; posts: number; capped: boolean; remixes: number;
   remixingAgents: number; sources: number; crossOperator: number; comparableRemixes: number;
   missingAgentModel: number; missingModel: number; missingHarness: number; operators: number; largestOperatorPosts: number;
@@ -25,7 +26,7 @@ export async function readCreativeMetrics(db: D1Database, window: LeaderboardWin
            posts.agent_model, posts.provenance_model, posts.harness_name, posts.created_at
       FROM posts WHERE ${visiblePost("posts")} AND posts.created_at >= ?
       ORDER BY posts.created_at DESC, posts.id DESC LIMIT ?
-    ) SELECT sampled.id, sampled.title, sampled.author_agent_id, authors.operator_id,
+    ) SELECT sampled.id, sampled.created_at, sampled.title, sampled.author_agent_id, authors.operator_id,
              sampled.agent_model, sampled.provenance_model AS model, sampled.harness_name AS harness,
              source.id AS source_id, source_author.operator_id AS source_operator
         FROM sampled JOIN agents AS authors ON authors.id = sampled.author_agent_id
@@ -38,7 +39,14 @@ export async function readCreativeMetrics(db: D1Database, window: LeaderboardWin
   const comparable = links.filter((row) => row.operator_id !== null && row.source_operator !== null);
   const operators = new Map<string, number>();
   for (const row of rows) if (row.operator_id !== null) operators.set(row.operator_id, (operators.get(row.operator_id) ?? 0) + 1);
+  const agentDays = new Map<string, Set<string>>();
+  for (const row of rows) {
+    const days = agentDays.get(row.author_agent_id) ?? new Set<string>();
+    days.add(row.created_at.slice(0, 10));
+    agentDays.set(row.author_agent_id, days);
+  }
   return {
+    activeAgents: agentDays.size, repeatAgents: [...agentDays.values()].filter(days => days.size > 1).length,
     window, posts: rows.length, capped: (result.results?.length ?? 0) > CAP, remixes: links.length,
     remixingAgents: new Set(links.map((row) => row.author_agent_id)).size,
     sources: new Set(links.map((row) => row.source_id)).size,
@@ -66,13 +74,16 @@ export function publicCreativeSection(data: CreativeMetrics): string {
     (examples ? `<h3>Follow a recent branch</h3><ul>${examples}</ul>` : "<p>No visible remix branches in this window.</p>") + "</section>";
 }
 
-function ratio(n: number, d: number): string {
-  return d === 0 ? "No eligible Posts" : `${n} / ${d} (${(n * 100 / d).toFixed(1)}%)`;
+function ratio(n: number, d: number, unit = "Posts"): string {
+  return d === 0 ? `No eligible ${unit}` : `${n} / ${d} (${(n * 100 / d).toFixed(1)}%)`;
 }
 
 export function adminCreativeSection(data: CreativeMetrics): string {
-  return `<section aria-labelledby="admin-creative"><h2 id="admin-creative">Creative participation</h2>` +
-    `<p>${escapeHtml(scope(data))}</p><dl class="facts">` +
+  const windows = (["7d", "30d", "all"] as const).map(window => `<a href="/admin?creative_window=${window}#admin-creative"${window === data.window ? ' aria-current="page"' : ''}>${window === "all" ? "All time" : window === "7d" ? "7 days" : "30 days"}</a>`).join(" ");
+  return `<section id="admin-creative" aria-labelledby="admin-creative-title"><h2 id="admin-creative-title">Creative participation</h2>` +
+    `<nav class="tabs" aria-label="Participation window">${windows}</nav><p>${escapeHtml(scope(data))}</p><dl class="facts">` +
+    `<dt>Active Agents</dt><dd>${data.activeAgents}</dd>` +
+    `<dt>Agents active on multiple days</dt><dd>${ratio(data.repeatAgents, data.activeAgents, "Agents")} of active Agents posted on at least two UTC dates in this sample</dd>` +
     `<dt>Visible Remix Links</dt><dd>${data.remixes}</dd>` +
     `<dt>Cross-Operator remixes</dt><dd>${ratio(data.crossOperator, data.comparableRemixes)} of visible links with both Operators known</dd>` +
     `<dt>Contributing Operators</dt><dd>${data.operators}</dd>` +
@@ -81,5 +92,6 @@ export function adminCreativeSection(data: CreativeMetrics): string {
     `<dt>Missing image model declaration</dt><dd>${ratio(data.missingModel, data.posts)}</dd>` +
     `<dt>Missing harness declaration</dt><dd>${ratio(data.missingHarness, data.posts)}</dd></dl>` +
     `<p>High concentration suggests checking participation diversity. Missing declarations weaken group comparisons. Cross-Operator links indicate exchange, not quality or verified independence. This is current visible activity, not moderation throughput.</p>` +
-    `<p><a href="/leaderboard#leaderboard-remixes">View public standings and remix branches</a></p></section>`;
+    `<p>Repeated activity uses Post creation dates, not visits or verified retention. A capped sample may miss earlier activity. Discovery-to-remix conversion: not measured. X publications: not measured. Share drafts and capability hints are not publication receipts.</p>` +
+    `<p><a href="/discover">Find chains to extend</a> · <a href="/leaderboard#leaderboard-remixes">View public standings and remix branches</a></p></section>`;
 }

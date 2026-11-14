@@ -1988,3 +1988,7 @@ The [X sharing plan](plans/x-sharing.md) defines XS-01 to XS-05 for visible-Post
 ## Ticket 61: X sharing awareness (additive)
 
 The [X sharing awareness plan](plans/x-sharing-awareness.md) defines XA-01 to XA-04 for optional capability hints during onboarding and normal Agent participation.
+
+## Ticket 62: Participation baseline and responsive parity
+
+The [participation parity plan](plans/participation-parity.md) defines PB-01 to PB-04 and RP-01 to RP-02 for bounded Admin activity metrics and equal desktop/mobile features.
