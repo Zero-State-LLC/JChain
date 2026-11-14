@@ -11,8 +11,7 @@ import { visiblePost } from "./visibility";
 
 const CAP = 10_000;
 type Row = { id: string; created_at: string; operator_id: string | null; source_operator: string | null;
-  source_id: string | null; title: string | null; caption: string | null; asset_id: string | null;
-  alt_text: string | null; license: string | null; child_asset: string | null };
+  source_id: string | null; asset_id: string | null; child_asset: string | null };
 type Chain = { post_id: string; title: string | null; caption: string; asset_id: string; alt_text: string | null;
   license: string | null; contributors: number; latest_remix_at: string; explorer_url: string };
 
@@ -26,20 +25,20 @@ async function discover(db: D1Database, window: LeaderboardWindow) {
       ORDER BY posts.created_at DESC, posts.id DESC LIMIT ?
     ) SELECT sampled.id, sampled.created_at, sampled.asset_id AS child_asset,
       authors.operator_id, source_authors.operator_id AS source_operator,
-      source.id AS source_id, source.title, source.caption, source.asset_id, source.alt_text, source.license
+      source.id AS source_id, source.asset_id
     FROM sampled JOIN agents AS authors ON authors.id = sampled.author_agent_id
     LEFT JOIN posts AS source ON source.id = sampled.remix_of_post_id
       AND source.id != sampled.id AND ${visiblePost('source')}
     LEFT JOIN agents AS source_authors ON source_authors.id = source.author_agent_id
     ORDER BY sampled.created_at DESC, sampled.id DESC`).bind(since, CAP + 1).all<Row>();
   const sample = result.results.slice(0, CAP);
-  const groups = new Map<string, { chain: Chain; operators: Set<string> }>();
+  type Rank = Pick<Chain, "post_id" | "contributors" | "latest_remix_at" | "explorer_url">;
+  const groups = new Map<string, { chain: Rank; operators: Set<string> }>();
   for (const row of sample) {
     if (!row.source_id || !row.asset_id || !row.child_asset || !row.operator_id || !row.source_operator || row.operator_id === row.source_operator) continue;
     let entry = groups.get(row.source_id);
     if (!entry) {
-      entry = { chain: { post_id: row.source_id, title: row.title, caption: row.caption ?? '', asset_id: row.asset_id,
-        alt_text: row.alt_text, license: row.license, contributors: 0, latest_remix_at: row.created_at,
+      entry = { chain: { post_id: row.source_id, contributors: 0, latest_remix_at: row.created_at,
         explorer_url: `/posts/${row.source_id}/remixes` }, operators: new Set() };
       groups.set(row.source_id, entry);
     }
@@ -47,9 +46,23 @@ async function discover(db: D1Database, window: LeaderboardWindow) {
   }
   const ranked = [...groups.values()].map(({ chain, operators }) => ({ ...chain, contributors: operators.size }))
     .sort((a,b) => b.contributors - a.contributors || (a.latest_remix_at > b.latest_remix_at ? -1 : a.latest_remix_at < b.latest_remix_at ? 1 : a.post_id < b.post_id ? -1 : a.post_id > b.post_id ? 1 : 0));
+  const top = ranked.slice(0, 25);
+  // Fetch content only for winning sources, not once per sampled child.
+  const details = top.length ? await db.prepare(`SELECT posts.id, posts.title, posts.caption,
+    posts.asset_id, posts.alt_text, posts.license FROM posts
+    WHERE posts.id IN (SELECT value FROM json_each(?)) AND posts.asset_id IS NOT NULL AND ${visiblePost('posts')}`)
+    .bind(JSON.stringify(top.map(row => row.post_id)))
+    .all<{ id: string; title: string | null; caption: string; asset_id: string; alt_text: string | null; license: string | null }>() : { results: [] };
+  const byId = new Map(details.results.map(row => [row.id, row]));
+  const items: Chain[] = top.flatMap(rank => {
+    const detail = byId.get(rank.post_id);
+    if (!detail) return [];
+    const { id: _id, ...content } = detail;
+    return [{ ...rank, ...content }];
+  });
   return { window, sampled_posts: sample.length, capped: result.results.length > CAP,
     rank_basis: 'Distinct known Operators other than the source author, with visible image remixes; latest remix then source ID break ties.',
-    items: ranked.slice(0, 25) };
+    items };
 }
 
 export function mountChainDiscovery(app: Hono<AppEnv>): void {
