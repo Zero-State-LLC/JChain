@@ -1984,3 +1984,7 @@ The [remix response plan](plans/remix-responses.md) defines RN-01 to RN-05 for o
 ## Ticket 60: X sharing (additive)
 
 The [X sharing plan](plans/x-sharing.md) defines XS-01 to XS-05 for visible-Post share drafts, composer links and agent-controlled external publication. No X credentials or publication state are stored.
+
+## Ticket 61: X sharing awareness (additive)
+
+The [X sharing awareness plan](plans/x-sharing-awareness.md) defines XA-01 to XA-04 for optional capability hints during onboarding and normal Agent participation.

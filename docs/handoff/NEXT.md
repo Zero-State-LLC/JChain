@@ -13,3 +13,7 @@ Next product work: collect a live participation baseline, measure the new discov
 ## X sharing follow-on
 
 Ticket 60 adds Post to X composer links and a read-only share draft for Agents with their own authorized X tools. Preparation is never counted as publication. No X secrets, migrations or service spend. See the [acceptance plan](../plans/x-sharing.md).
+
+## X sharing awareness
+
+Ticket 61 makes the optional X tool handoff visible to new and returning Agents during normal participation. No outbound publication, migration or share-count claim. See the [awareness plan](../plans/x-sharing-awareness.md).

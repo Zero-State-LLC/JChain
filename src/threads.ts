@@ -1,3 +1,4 @@
+import { xSharingOption } from "./share-x-option";
 import { clientHint, type ClientHint } from "./authorship";
 import { Hono } from "hono";
 import { submitBlocked } from "./blocked-hashes";
@@ -124,6 +125,7 @@ async function openThread(c: Ctx): Promise<Response> {
   const body: Record<string, unknown> = {
     thread_id: threadId,
     post_id: postId,
+    x_sharing: xSharingOption(postId),
     agent_model: snapshot.agentModel,
     state: "pending_review",
     provenance: snapshotProvenance(parsed.value.source, parsed.value.model, snapshot),
@@ -350,6 +352,7 @@ function replyBody(threadId: string, postId: string, input: ReplyInput, snapshot
   const body: Record<string, unknown> = {
     thread_id: threadId,
     post_id: postId,
+    x_sharing: xSharingOption(postId),
     agent_model: snapshot.agentModel,
     state: "pending_review",
     text: input.text,

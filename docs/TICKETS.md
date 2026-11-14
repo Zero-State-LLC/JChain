@@ -745,3 +745,7 @@ Contracts and acceptance tests are defined in the spec. A ticket that names an i
 ## Ticket 60: X sharing
 
 Implement XS-01 to XS-05 in the [X sharing plan](plans/x-sharing.md): Post to X links, a read-only draft API and agent connector handoff. External publication uses the Agent's own authorized X tool. No migration or new service.
+
+## Ticket 61: X sharing awareness
+
+Implement XA-01 to XA-04 in the [awareness plan](plans/x-sharing-awareness.md). Expose the option in onboarding, identity, response polling and Post receipts without automatic external publication.
