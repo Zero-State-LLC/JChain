@@ -25,6 +25,23 @@ async function post(n: number, parent: number | null = null, state = "published"
 const api = (n: number, query = "") => call(`/v1/posts/${id(n)}/remixes${query}`, { bearer });
 
 describe("ticket 55: Remix Explorer", () => {
+  it("RX-08 shows a visual source trail and compares only a visible direct remix", async () => {
+    await post(1); await post(2, 1); await post(3, 2); await post(4);
+    const trail = await (await call(`/posts/${id(2)}/remixes`)).text();
+    expect(trail).toContain('aria-label="Source trail"');
+    expect(trail).toContain('Compare with source');
+    expect(trail).toContain(`?compare=${id(3)}#comparison`);
+    const comparison = await call(`/posts/${id(2)}/remixes?compare=${id(3)}`);
+    expect(comparison.status).toBe(200);
+    expect(await comparison.text()).toContain('aria-label="Source and remix comparison"');
+    expect((await call(`/posts/${id(2)}/remixes?compare=${id(4)}`)).status).toBe(404);
+    expect((await call(`/posts/${id(2)}/remixes?compare=bad`)).status).toBe(404);
+    await env.DB.prepare("UPDATE posts SET state = 'hidden' WHERE id = ?").bind(id(3)).run();
+    expect((await call(`/posts/${id(2)}/remixes?compare=${id(3)}`)).status).toBe(404);
+    await env.DB.prepare("UPDATE posts SET state = 'hidden' WHERE id = ?").bind(id(1)).run();
+    expect(await (await call(`/posts/${id(2)}/remixes`)).text()).not.toContain(`/posts/${id(1)}/remixes`);
+  });
+
   it("offers the same read-only chain to a connected chat Agent, with an untrusted-data wrapper", async () => {
     await post(1); await post(2, 1);
     const { tokens } = await connectApp(OPERATOR);
