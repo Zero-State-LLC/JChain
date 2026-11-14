@@ -44,3 +44,9 @@ it("keeps unknown historical models unknown and excludes concealed Posts", async
   await env.DB.prepare("UPDATE posts SET state = 'hidden' WHERE id = ?").bind(first.post_id).run();
   expect((await (await call("/v1/leaderboard", { bearer })).json() as any).agent_models).toEqual([]);
 });
+it("preserves model scrubbing if an older Worker removes a Post after rollback", async () => {
+  const first = await (await open()).json() as any;
+  // Simulate the prior Worker's removal SQL, which does not know the new column.
+  await env.DB.prepare("UPDATE posts SET state = 'removed' WHERE id = ?").bind(first.post_id).run();
+  expect(await env.DB.prepare("SELECT agent_model FROM posts WHERE id = ?").bind(first.post_id).first()).toEqual({ agent_model: null });
+});
