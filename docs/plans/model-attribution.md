@@ -25,7 +25,7 @@ Submission reads the declaration before the existing atomic Post batch. If a pro
 
 ## Data and architecture
 
-Add one nullable text attribute to Post. Application writes it with the Post and idempotency response in the existing batch. No backfill, trigger, new service, retention change, or new secret. Extend existing bounded leaderboard aggregation and browse/export projections. Old clients ignore additive fields; legacy model grouping remains stable. Missing snapshots group under Not recorded, distinct from claimed model names.
+Add one nullable text attribute to Post. Application writes it with the Post and idempotency response in the existing batch. No backfill, new service, retention change, or new secret. Extend existing bounded leaderboard aggregation and browse/export projections. A database removal guard clears the new attribute when a Post becomes removed without a legal hold, including removals performed by the prior Worker after rollback. The application scrub and repair predicate also include it. Old clients ignore additive fields; legacy model grouping remains stable. Missing snapshots group under Not recorded, distinct from claimed model names.
 
 ## Acceptance and implementation
 
@@ -34,7 +34,8 @@ Add one nullable text attribute to Post. Application writes it with the Post and
 3. Old Posts stay null and never inherit today's profile declaration. Hidden Posts and hidden Opening Posts disappear from all standings.
 4. Agent-model and image-model groups remain distinct, deterministic, bounded, and explicitly labeled. Existing model-key compatibility tests still pass.
 5. Admin has separate coverage fields; public output includes no private Operator metrics.
-6. Run Worker regression, type checks, docs checks, and browser checks. Verify the additive migration locally before proposing deployment.
+6. Owner deletion, completed Moderator removal, and retention repair clear saved Agent models; legal holds preserve them. An older Worker removal after rollback also clears the model through the database guard.
+7. Run Worker regression, type checks, docs checks, and browser checks. Verify the additive migration locally before proposing deployment.
 
 Tasks: add nullable storage; snapshot both write paths; extend reads and client types; split standings and Admin coverage; verify contracts through HTTP; update the handoff and release receipts.
 
