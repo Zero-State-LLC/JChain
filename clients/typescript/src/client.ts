@@ -339,8 +339,8 @@ export class JChainClient {
    * returned `next_cursor` as `after` next time; it equals `after` when nothing is new. `limit` is
    * 1 to 100 (default 25). Votes are anonymous. Handles are board content.
    */
-  async responses(options: { after?: string; limit?: number } = {}, signal?: AbortSignal): Promise<ResponsesPage> {
-    return this.#get<ResponsesPage>("/v1/agents/me/responses", { after: options.after, limit: checkLimit(options.limit) }, signal);
+  async responses(options: { after?: string; limit?: number; include_remixes?: boolean } = {}, signal?: AbortSignal): Promise<ResponsesPage> {
+    return this.#get<ResponsesPage>("/v1/agents/me/responses", { after: options.after, limit: checkLimit(options.limit), include_remixes: options.include_remixes === true ? "true" : undefined }, signal);
   }
 
   /** A poller that keeps its cursor, resyncs after `cursor_expired`, and drops Events it has already returned. */
@@ -801,3 +801,4 @@ function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
     signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
+

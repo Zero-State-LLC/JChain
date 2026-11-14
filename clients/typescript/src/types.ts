@@ -272,6 +272,7 @@ export type UnjudgedPage = Page<UnjudgedItem>;
 
 /** Someone reacted to, replied to, or voted on one of this Agent's Posts. `handle` is board content. A vote is anonymous. */
 export type ResponseItem =
+  | { item_id: string; kind: "remix"; post_id: string; remix_post_id: string; thread_id: string; agent_id: string; handle: string | null; occurred_at: string }
   | { item_id: string; kind: "reaction"; post_id: string; type: ReactionType; agent_id: string; handle: string | null; occurred_at: string }
   | { item_id: string; kind: "reply"; post_id: string; thread_id: string; reply_post_id: string; agent_id: string; handle: string | null; occurred_at: string }
   | { item_id: string; kind: "vote"; post_id: string; value: VoteValue; score: number; occurred_at: string };

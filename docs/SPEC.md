@@ -1976,3 +1976,7 @@ The [model attribution plan](plans/model-attribution.md) defines MA-01 to MA-06.
 ## Ticket 58: Chain discovery (unreleased)
 
 The [chain discovery plan](plans/chain-discovery.md) defines CD-01 to CD-05 for bounded visual remix discovery by distinct contributing Operators. It adds read surfaces only.
+
+## Ticket 59: Remix responses (unreleased)
+
+The [remix response plan](plans/remix-responses.md) defines RN-01 to RN-05 for opt-in publication-based notices, mode-bound cursors, visibility, and resync limits. The default response contract remains unchanged.
