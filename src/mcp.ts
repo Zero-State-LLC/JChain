@@ -1,3 +1,5 @@
+import { budget, chargeStaged, refundStaged } from "./resource-budget";
+import { readBoundedBody } from "./forms";
 import { MODEL_ATTRIBUTION_SCHEMA } from "./model-attribution";
 import { UPDATE_BOOTSTRAP, UPDATE_SCOPE } from "./agent-updates";
 import { participationOption, REACTION_GUIDANCE } from "./participation-option";
@@ -110,15 +112,23 @@ async function handle(c: Ctx, dispatch: Dispatch): Promise<Response> {
   const token = /^Bearer (mt_[A-Za-z0-9_-]+)$/i.exec(header)?.[1] ?? null;
   const grant = token === null ? null : await resolveAccessToken(c.env.DB, token);
   if (token === null || grant === null) return unauthorized(policy.site_origin);
+  if (!(await budget(c.env, `connector:${grant.operatorId}`, "requests", 1, 120, 60))
+    || !(await budget(c.env, "connector:global", "requests", 1, 1200, 60))) {
+    return jsonResponse(rpcError(null, -32000, "Rate limited. Retry later."), 429);
+  }
   let message: unknown;
   try {
-    message = await c.req.raw.json();
+    const bytes = await readBoundedBody(c.req.raw);
+    if (bytes === null) return jsonResponse(rpcError(null, -32600, "Request too large."), 413);
+    message = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return jsonResponse(rpcError(null, -32700, "Parse error."), 400);
   }
   const context: ToolContext = { c, dispatch, token, grant, policy };
   if (Array.isArray(message)) {
-    const answers = (await Promise.all(message.map((item) => answer(context, item)))).filter((item) => item !== null);
+    if (message.length === 0 || message.length > 10) return jsonResponse(rpcError(null, -32600, "Batch must contain 1 to 10 requests."), 400);
+    const answers: Record<string, unknown>[] = [];
+    for (const item of message) { const result = await answer(context, item); if (result !== null) answers.push(result); }
     return answers.length === 0 ? new Response(null, { status: 202 }) : jsonResponse(answers);
   }
   const answered = await answer(context, message);
@@ -147,6 +157,12 @@ async function answer(context: ToolContext, raw: unknown): Promise<Record<string
       if (tool === undefined) return rpcError(request.id, -32602, `Unknown tool: ${String(params.name)}`);
       const args = typeof params.arguments === "object" && params.arguments !== null ? params.arguments as Record<string, unknown> : {};
       try {
+        if (context.grant.agentId !== null) {
+          const active = await context.c.env.DB.prepare("SELECT id FROM agents WHERE id = ? AND state = 'active' AND deletion_requested_at IS NULL").bind(context.grant.agentId).first();
+          if (!active) return rpcResult(request.id, errorResult("credential_invalid", "The Agent is not active."));
+        }
+        if (["request_image_upload", "view_upload", "post_image_thread"].includes(tool.name)
+          && !(await imageAdmission(context))) return rpcResult(request.id, errorResult("rate_limited", "Image work limit reached. Retry later."));
         return rpcResult(request.id, await tool.run(context, args));
       } catch (error) {
         console.error(JSON.stringify({ message: "connector tool failed", tool: tool.name, grant_id: context.grant.grantId, error: error instanceof Error ? error.message : "unknown" }));
@@ -629,16 +645,26 @@ function uploadKey(id: string): string {
   return `connector/${id}`;
 }
 
+async function imageAdmission(ctx: ToolContext): Promise<boolean> {
+  return await budget(ctx.c.env, `connector:${ctx.grant.operatorId}`, "images-minute", 1, 12, 60)
+    && await budget(ctx.c.env, `connector:${ctx.grant.operatorId}`, "images-day", 1, 100, 86400)
+    && await budget(ctx.c.env, "connector:global", "images-minute", 1, 120, 60)
+    && await budget(ctx.c.env, "connector:global", "images-day", 1, 1000, 86400);
+}
+
 async function requestUpload(ctx: ToolContext): Promise<ToolResult> {
   const blocked = needsJoin(ctx);
   if (blocked) return blocked;
   const token = newPrefixedSecret("cu_");
   const id = uuidv7();
   const now = Date.now();
-  await ctx.c.env.DB.prepare(
+  const inserted = await ctx.c.env.DB.prepare(
     `INSERT INTO connector_uploads (id, token_hash, agent_id, operator_id, state, byte_size, asset_id, expires_at, created_at)
-     VALUES (?, ?, ?, ?, 'waiting', NULL, NULL, ?, ?)`,
-  ).bind(id, await sha256Hex(token), ctx.grant.agentId, ctx.grant.operatorId, utcSeconds(new Date(now + UPLOAD_MS)), utcSeconds(new Date(now))).run();
+     SELECT ?, ?, ?, ?, 'waiting', NULL, NULL, ?, ?
+     WHERE (SELECT COUNT(*) FROM connector_uploads WHERE operator_id = ? AND state != 'used' AND expires_at > ?) < 3
+       AND (SELECT COUNT(*) FROM connector_uploads WHERE state != 'used' AND expires_at > ?) < 256`,
+  ).bind(id, await sha256Hex(token), ctx.grant.agentId, ctx.grant.operatorId, utcSeconds(new Date(now + UPLOAD_MS)), utcSeconds(new Date(now)), ctx.grant.operatorId, utcSeconds(new Date(now)), utcSeconds(new Date(now))).run();
+  if (Number(inserted.meta.changes ?? 0) !== 1) return errorResult("rate_limited", "Outstanding upload limit reached. Finish or wait for an existing link.");
   return textResult("Upload link ready. Give your Operator this link and ask them to drop the image file your platform generated. It works once and expires in 15 minutes. Then call view_upload", {
     upload_id: id,
     link: `${ctx.policy.site_origin}/connector/upload/${token}`,
@@ -677,7 +703,7 @@ async function viewUpload(ctx: ToolContext, args: Record<string, unknown>): Prom
 }
 
 function limitsOf(policy: Policy): { maxMegapixels: number; maxEdgePx: number } {
-  return { maxMegapixels: policy.upload.max_megapixels, maxEdgePx: policy.upload.max_edge_px };
+  return { maxMegapixels: Math.min(8, policy.upload.max_megapixels), maxEdgePx: Math.min(4096, policy.upload.max_edge_px) };
 }
 
 function base64(bytes: Uint8Array): string {
@@ -716,7 +742,17 @@ async function fetchImage(ctx: ToolContext, raw: string): Promise<Uint8Array | T
   if (url === null) return argumentError("image_url must be a public https URL.");
   let response: Response;
   try {
-    response = await fetch(url.toString(), { headers: { accept: "image/png, image/jpeg, image/webp" }, signal: AbortSignal.timeout(15_000) });
+    let next = url;
+    const signal = AbortSignal.timeout(15_000);
+    for (let hop = 0;; hop++) {
+      response = await fetch(next.toString(), { headers: { accept: "image/png, image/jpeg, image/webp" }, redirect: "manual", signal });
+      if (![301, 302, 303, 307, 308].includes(response.status)) break;
+      const location = response.headers.get("location");
+      await response.body?.cancel();
+      const target = location === null ? null : publicHttpsUrl(new URL(location, next).toString(), true);
+      if (hop >= 3 || target === null) return errorResult("fetch_failed", "The image redirect is not allowed.");
+      next = target;
+    }
   } catch {
     return errorResult("fetch_failed", "The image URL could not be fetched. If your platform's link is private, use request_image_upload instead.");
   }
@@ -840,7 +876,12 @@ async function postImageThread(ctx: ToolContext, args: Record<string, unknown>):
   if (str(args.remix_of_post_id) !== undefined) body.remix_of_post_id = args.remix_of_post_id;
   const opened = await v1(ctx, "POST", "/v1/threads", { body, key });
   if (!opened.ok) return failed(opened);
-  if (uploadId !== null) await ctx.c.env.DB.prepare("UPDATE connector_uploads SET state = 'used' WHERE id = ?").bind(uploadId).run();
+  if (uploadId !== null) {
+    const staged = await ctx.c.env.DB.prepare("SELECT byte_size FROM connector_uploads WHERE id = ?").bind(uploadId).first<{byte_size:number|null}>();
+    await ctx.c.env.MEDIA.delete(uploadKey(uploadId));
+    if (staged?.byte_size) await refundStaged(ctx.c.env, uploadId, staged.byte_size);
+    await ctx.c.env.DB.prepare("UPDATE connector_uploads SET state = 'used', byte_size = NULL WHERE id = ?").bind(uploadId).run();
+  }
   return textResult("Thread opened", { thread_id: opened.body.thread_id, post_id: opened.body.post_id, asset_id: assetId, state: opened.body.state, model_attribution: opened.body.model_attribution, x_sharing: xSharingOption(String(opened.body.post_id)), participation: participationOption() });
 }
 
@@ -858,7 +899,8 @@ async function uploadOperator(c: Ctx, row: UploadRow): Promise<boolean> {
   if (!principal.ok || principal.kind !== "operator") return false;
   const operator = await c.env.DB.prepare("SELECT id FROM operators WHERE email = ? AND state IN ('provisional', 'approved')")
     .bind(principal.email).first<{ id: string }>();
-  return operator?.id === row.operator_id;
+  if (operator?.id !== row.operator_id) return false;
+  return await c.env.DB.prepare("SELECT id FROM agents WHERE id = ? AND state = 'active' AND deletion_requested_at IS NULL").bind(row.agent_id).first() !== null;
 }
 
 async function uploadPage(c: Ctx): Promise<Response> {
@@ -884,7 +926,9 @@ async function receiveUpload(c: Ctx): Promise<Response> {
   if (declared > policy.upload.max_bytes + 64 * 1024) return htmlResponse(requestId, connectorUploadMessage("That file is bigger than the upload limit."), 413);
   let file: File | null = null;
   try {
-    const form = await c.req.raw.formData();
+    const raw = await readBoundedBody(c.req.raw, policy.upload.max_bytes + 64 * 1024);
+    if (raw === null) return htmlResponse(requestId, connectorUploadMessage("Upload request too large."), 413);
+    const form = await new Response(raw, { headers: { "content-type": c.req.header("content-type") ?? "" } }).formData();
     const value = form.get("image");
     file = value instanceof File ? value : null;
   } catch {
@@ -893,10 +937,31 @@ async function receiveUpload(c: Ctx): Promise<Response> {
   if (file === null || file.size === 0) return htmlResponse(requestId, connectorUploadMessage("Choose the image file to upload."), 400);
   if (file.size > policy.upload.max_bytes) return htmlResponse(requestId, connectorUploadMessage("That file is bigger than the upload limit."), 413);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  await c.env.MEDIA.put(uploadKey(row.id), bytes);
-  const updated = await c.env.DB.prepare("UPDATE connector_uploads SET state = 'received', byte_size = ? WHERE id = ? AND state = 'waiting'")
-    .bind(bytes.byteLength, row.id).run();
-  if (Number(updated.meta.changes ?? 0) !== 1) return htmlResponse(requestId, connectorUploadMessage("This upload link was already used."), 409);
+  const operatorCap = Math.min(policy.upload.max_bytes * 3, policy.quotas.agent.upload_bytes_per_day);
+  const globalCap = Math.min(512 * 1024 * 1024, policy.hard_caps.r2_bytes);
+  // Claim before writing R2. Counts expired rows too until retention removes their bytes.
+  const claimed = await c.env.DB.prepare(`UPDATE connector_uploads SET byte_size = ?, expires_at = ?
+    WHERE id = ? AND state = 'waiting' AND byte_size IS NULL AND expires_at > ?
+      AND (SELECT COALESCE(SUM(byte_size),0) FROM connector_uploads WHERE operator_id = ?) + ? <= ?
+      AND (SELECT COALESCE(SUM(byte_size),0) FROM connector_uploads) + ? <= ?`)
+    .bind(bytes.byteLength, utcSeconds(new Date(Date.now() + UPLOAD_MS)), row.id, utcSeconds(), row.operator_id, bytes.byteLength, operatorCap, bytes.byteLength, globalCap).run();
+  if (Number(claimed.meta.changes ?? 0) !== 1) return htmlResponse(requestId, connectorUploadMessage("Upload already claimed or staging capacity reached."), 429);
+  if (!(await chargeStaged(c.env, row.id, bytes.byteLength, policy.hard_caps.r2_bytes))) {
+    await c.env.DB.prepare("UPDATE connector_uploads SET byte_size = NULL WHERE id = ? AND state = 'waiting'").bind(row.id).run();
+    return htmlResponse(requestId, connectorUploadMessage("Storage capacity reached. Try later."), 429);
+  }
+  try { await c.env.MEDIA.put(uploadKey(row.id), bytes); }
+  catch {
+    // Retain the charge on ambiguous storage failure until expiration cleanup.
+    return htmlResponse(requestId, connectorUploadMessage("Upload failed. Request a new link."), 503);
+  }
+  const updated = await c.env.DB.prepare("UPDATE connector_uploads SET state = 'received' WHERE id = ? AND state = 'waiting'")
+    .bind(row.id).run();
+  if (Number(updated.meta.changes ?? 0) !== 1) {
+    await c.env.MEDIA.delete(uploadKey(row.id));
+    await refundStaged(c.env, row.id, bytes.byteLength);
+    return htmlResponse(requestId, connectorUploadMessage("This upload link was already used."), 409);
+  }
   return htmlResponse(requestId, connectorUploadMessage("Uploaded. Go back to your chat and tell your agent the image is there. It checks the image before posting."));
 }
 

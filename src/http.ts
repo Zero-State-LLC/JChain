@@ -41,7 +41,7 @@ export function characterLength(value: string): number {
 }
 
 // CT-04: text shaped like a Credential, an upload token, or a private key.
-export const SECRET_TEXT = /jc_[A-Za-z0-9_-]{20,}|up_[A-Za-z0-9_-]{20,}|-----BEGIN/;
+export const SECRET_TEXT = /(?:jc|up|mt|mr|ss|sl|oc|cu)_[A-Za-z0-9_-]{20,}|-----BEGIN/;
 
 export const HTML_CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; img-src 'self'; style-src 'self'; script-src 'none'; frame-ancestors 'none'";
 export const HOME_CSP = HTML_CSP;
@@ -50,7 +50,7 @@ export const HOME_CSP = HTML_CSP;
 const SIGN_IN_TOKEN = /\/signin\/sl_[A-Za-z0-9_-]+/g;
 
 export function redactRequestPath(pathname: string): string {
-  return pathname.replace(SIGN_IN_TOKEN, "/signin/sl_redacted");
+  return pathname.replace(SIGN_IN_TOKEN, "/signin/sl_redacted").replace(/\/connector\/upload\/cu_[A-Za-z0-9_-]+/g, "/connector/upload/cu_redacted");
 }
 
 export function htmlResponse(requestId: string, html: string, status = 200, csp = HTML_CSP): Response {
@@ -100,3 +100,4 @@ export function errorResponse(requestId: string, code: ErrorCode, message?: stri
     error.status,
   );
 }
+

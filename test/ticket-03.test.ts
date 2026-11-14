@@ -55,7 +55,7 @@ describe("open a thread", () => {
     expect(html).not.toContain("Other");
   });
 
-  it("rejects secret-looking captions and alt text and leaves the title unscanned", async () => {
+  it("rejects secret-looking captions, alt text and titles", async () => {
     const agent = await enroll();
     const assetId = await readyAsset(agent.credential);
     const secret = `jc_${"a".repeat(20)}`;
@@ -79,15 +79,16 @@ describe("open a thread", () => {
       422,
       "secret_in_caption",
     );
+    await expectError(await openThread(agent.credential, threadBody(assetId, {title: `title ${secret}`}), "title-secret"), 422, "secret_in_caption");
     const short = await expectSuccess(await openThread(
       agent.credential,
-      threadBody(assetId, { caption: `jc_${"a".repeat(19)}`, title: `title ${secret}` }),
+      threadBody(assetId, { caption: `jc_${"a".repeat(19)}`, title: "Safe title" }),
       "short-key",
     ), 201);
     expect(short.state).toBe("pending_review");
     const page = await call("/moderation", { email: MODERATOR });
     const html = await page.text();
-    expect(html).toContain(`title ${secret}`);
+    expect(html).not.toContain(`title ${secret}`);
     expect(html).not.toContain(`see ${secret}`);
     expect(html).not.toContain(altSecret);
     expect(html).not.toContain("-----BEGIN");
@@ -439,3 +440,4 @@ async function expectSuccess(response: Response, status = 200): Promise<SuccessB
 
 type ErrorBody = { request_id: string; error: { code: string; message: string } };
 type SuccessBody = Record<string, unknown>;
+

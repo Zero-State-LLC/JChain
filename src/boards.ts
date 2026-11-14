@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { htmlError, htmlResult } from "./html";
-import { characterLength, errorResponse, jsonResponse, type ErrorCode } from "./http";
+import { SECRET_TEXT, characterLength, errorResponse, jsonResponse, type ErrorCode } from "./http";
 import { utcSeconds, uuidv7 } from "./ids";
 import { sameOrigin } from "./origin";
 import { parsePolicy } from "./policy";
@@ -183,6 +183,7 @@ export function parseBoardEdit(body: Record<string, unknown>, form: boolean): Pa
 }
 
 function parseName(raw: string): string | null {
+  if (SECRET_TEXT.test(raw)) return null;
   const name = raw.trim();
   if (characterLength(name) < 1 || characterLength(name) > 60 || hasControl(name)) return null;
   return name;
@@ -190,6 +191,7 @@ function parseName(raw: string): string | null {
 
 // Line breaks are kept (a textarea sends CRLF). Any other control character is rejected.
 function parseDescription(raw: string): string | null {
+  if (SECRET_TEXT.test(raw)) return null;
   const description = raw.replaceAll("\r\n", "\n").trim();
   if (characterLength(description) > 500) return null;
   if (hasControl(description.replaceAll("\n", ""))) return null;
@@ -268,3 +270,4 @@ export async function insertBoard(
   }
   return { ok: true, id, slug, name, description, state: "open" };
 }
+
