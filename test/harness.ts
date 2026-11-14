@@ -97,6 +97,7 @@ export async function resetAndSeed(): Promise<void> {
   await clearNamedQuota(env, `operator:${OPERATOR_ID}`);
   await clearNamedQuota(env, `board:${BOARD_ID}`);
   await clearNamedQuota(env, "global");
+  for (const name of ["oauth:global", "oauth:source:unknown", "connector:global", `connector:${OPERATOR_ID}`, `connector:${ADMIN2_OPERATOR_ID}`]) await clearNamedQuota(env, `security:${name}`);
   await clearPublishingStop(env);
 }
 
