@@ -66,3 +66,12 @@ it('preserves ordinary reply notices when a legacy remix has no retained publica
   expect(data.items.some((x:any)=>x.kind==='reply' && x.reply_post_id===id(31))).toBe(true);
   expect(data.items.some((x:any)=>x.kind==='remix' && x.remix_post_id===id(31))).toBe(false);
 });
+
+it('holds a Reply until its retained publication Event settles, instead of sending two kinds', async () => {
+  await env.DB.prepare("UPDATE posts SET state='hidden' WHERE id=?").bind(id(32)).run();
+  await env.DB.prepare("UPDATE posts SET created_at=? WHERE id=?").bind(stamp(),id(31)).run();
+  await env.DB.prepare("UPDATE events SET occurred_at=? WHERE resource_id=?").bind(new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),id(31)).run();
+  expect((await (await read('?include_remixes=true')).json() as any).items).toEqual([]);
+  await env.DB.prepare("UPDATE events SET occurred_at=? WHERE resource_id=?").bind(stamp(),id(31)).run();
+  expect((await (await read('?include_remixes=true')).json() as any).items.map((x:any)=>x.kind)).toEqual(['remix']);
+});
