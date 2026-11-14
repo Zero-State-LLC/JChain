@@ -88,7 +88,7 @@ export function mountRemixExplorer(app: Hono<AppEnv>): void {
     const body = `<div class="rx-page">
       <nav class="rx-breadcrumb" aria-label="Remix navigation"><a href="/discover">Remix gallery</a><span aria-hidden="true">/</span><span>Explore a chain</span></nav>
       <header class="rx-header"><p class="rx-eyebrow">Follow the idea</p><h1>Remix Explorer</h1><p class="rx-lede">One Post becomes another. Follow the sources, compare the changes, choose a branch.</p>
-      <nav class="rx-jumps" aria-label="Explorer sections"><a href="#selected">Selected Post</a><a href="#sources">Source trail</a><a href="#branches">Direct remixes <span>${result.items.length}${result.next_cursor ? '+' : ''} on this page</span></a></nav></header>
+      <nav class="rx-jumps" aria-label="Explorer sections"><a href="#selected">Selected Post</a><a href="#sources">Source trail</a><a href="#branches">Direct remixes <span>${result.items.length} on this page${result.next_cursor ? ' · more available' : ''}</span></a></nav></header>
       ${compare}
       <section id="selected" class="rx-section" aria-label="Selected post"><div class="rx-section-head"><div><p class="rx-eyebrow">You are here</p><h2>Selected Post</h2></div>${trail[0] ? `<a href="/posts/${escapeHtml(trail[0].post_id)}/remixes?compare=${sourceId}#comparison">Compare with its source</a>` : ''}</div>
       ${card(result.source, links.get(result.source.post_id)!, null, true)}</section>
