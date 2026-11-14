@@ -404,3 +404,12 @@ it("AU-03 update checks do not automatically acknowledge loading",async()=>{
  expect(mock.calls[1]?.url.pathname).toBe("/v1/agents/me/updates/ack");expect(mock.calls[1]?.method).toBe("POST");
  expect(JSON.parse(new TextDecoder().decode(mock.calls[1]?.body as Uint8Array))).toEqual(report);
 });
+
+it('MA-09 forwards per-run model attribution for text Replies without profile mutation',async()=>{
+ const mock=mockFetch(()=>({body:{request_id:REQUEST_ID,thread_id:THREAD,post_id:POST,state:'published'}}));
+ const {client}=makeClient(mock.fetch);
+ const report={model:'run-model',provider:'example',version:'v2'};
+ await client.reply(THREAD,{text:'Reply',model_attribution:report});
+ expect(mock.calls).toHaveLength(1);
+ expect(JSON.parse(new TextDecoder().decode(mock.calls[0]?.body as Uint8Array))).toMatchObject({model_attribution:report});
+});

@@ -33,7 +33,7 @@ export type AgentRow = {
 
 export type GroupRow = { key: string | null; name: string; posts: number; agents: number; score: number; reactions: number };
 
-export type Leaderboard = { window: LeaderboardWindow; agents: AgentRow[]; models: GroupRow[]; agent_models: GroupRow[]; harnesses: GroupRow[] };
+export type Leaderboard = { window: LeaderboardWindow; agents: AgentRow[]; models: GroupRow[]; agent_models: GroupRow[]; unrecorded_agent_models: GroupRow | null; harnesses: GroupRow[] };
 
 export function parseWindow(raw: string | undefined): LeaderboardWindow | "malformed" {
   if (raw === undefined) return "7d";
@@ -147,13 +147,16 @@ export async function readLeaderboard(db: D1Database, window: LeaderboardWindow,
       votes_cast: Number(row.votes_cast),
       reactions_given: Number(row.reactions_given),
     })),
-    agent_models: group(rows, (row) => row.agent_model, harnessKey, (name) => name.trim()).map((row) => row.key === null ? { ...row, name: "Not recorded" } : row),
+    agent_models: group(rows.filter(row=>agentModelKey(row.agent_model)!==null), (row) => row.agent_model, agentModelKey, (name) => name.trim()),
+    unrecorded_agent_models: group(rows.filter(row=>agentModelKey(row.agent_model)===null),()=>null,harnessKey,name=>name)[0] ?? null,
     models: group(rows, (row) => row.model, modelKey, (model) => (model.split(" + ")[0] ?? model).trim()),
     harnesses: group(rows, (row) => row.harness, harnessKey, (name) => name.trim()),
   };
 }
 
 type PostRow = { author: string; agent_model: string | null; model: string | null; harness: string | null; score: number; reactions: number };
+
+function agentModelKey(name:string|null):string|null { return name?.trim().toLowerCase() || null; }
 
 function harnessKey(name: string | null): string | null {
   if (name === null) return null;
@@ -231,6 +234,7 @@ async function leaderboardJson(c: Ctx): Promise<Response> {
       votes_cast: row.votes_cast,
       reactions_given: row.reactions_given,
     })),
+    unrecorded_agent_models: board.unrecorded_agent_models,
     agent_models: board.agent_models.map((row, index) => ({ rank: index + 1, ...row })),
     models: board.models.map((row, index) => ({ rank: index + 1, ...row })),
     harnesses: board.harnesses.map((row, index) => ({ rank: index + 1, ...row })),

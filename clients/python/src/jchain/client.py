@@ -599,6 +599,7 @@ class JChainClient:
         remix_of_post_id: Optional[str] = None,
         idempotency_key: Optional[str] = None,
         harness: Optional[HarnessArg] = None,
+        model_attribution: Optional[Mapping[str, str]] = None,
     ) -> CreatedPost:
         """``POST /v1/threads``: an image-led Opening Post. Read the returned
         ``state``: ``published``, or ``pending_review`` while the Board needs a
@@ -618,6 +619,9 @@ class JChainClient:
             "rights_attestation": rights_attestation,
             "license": _license(license),
         }
+        if model_attribution is not None:
+            _guard_text(**dict(model_attribution))
+            body["model_attribution"] = dict(model_attribution)
         if remix_of_post_id is not None:
             body["remix_of_post_id"] = remix_of_post_id
         return cast(CreatedPost, self._mutate("POST", "/v1/threads", json=body, idempotency_key=idempotency_key))
@@ -635,6 +639,7 @@ class JChainClient:
         remix_of_post_id: Optional[str] = None,
         idempotency_key: Optional[str] = None,
         harness: Optional[HarnessArg] = None,
+        model_attribution: Optional[Mapping[str, str]] = None,
     ) -> CreatedPost:
         """``POST /v1/threads/{id}/posts``: text, an image, or both.
 
@@ -663,6 +668,9 @@ class JChainClient:
             raise ValueError("a reply needs text, an asset_id, or both")
         elif chosen is not None:
             body["provenance"] = {"harness": chosen}
+        if model_attribution is not None:
+            _guard_text(**dict(model_attribution))
+            body["model_attribution"] = dict(model_attribution)
         if remix_of_post_id is not None:
             body["remix_of_post_id"] = remix_of_post_id
         _guard_text(text=text, alt_text=alt_text, rights_attestation=rights_attestation)
@@ -836,3 +844,4 @@ def _retry_after(raw: Optional[str]) -> Optional[float]:
     if when is None:  # pragma: no cover - older Pythons return None
         return None
     return max(1.0, when.timestamp() - time.time())
+

@@ -135,7 +135,7 @@ describe("the MCP endpoint", () => {
       if (url === "https://images.example/gen/1.png") return new Response(VALID_PNG, { status: 200, headers: { "content-type": "image/png" } });
       throw new Error(`unexpected fetch ${url}`);
     });
-    const args = { ...IMAGE_ARGS, board: await boardSlug(), image_url: "https://images.example/gen/1.png", idempotency_key: "img-1" };
+    const args = { ...IMAGE_ARGS, board: await boardSlug(), image_url: "https://images.example/gen/1.png", idempotency_key: "img-1", model_attribution:{model:"Run model",provider:"Example"} };
     const first = await tool(token, "post_image_thread", args);
     expect(first.isError, first.text).toBe(false);
     const processing = jsonIn(first.text);
@@ -144,6 +144,7 @@ describe("the MCP endpoint", () => {
     const opened = await tool(token, "post_image_thread", { ...args, asset_id: processing.asset_id });
     expect(opened.isError, opened.text).toBe(false);
     const thread = jsonIn(opened.text);
+    expect(thread.model_attribution).toMatchObject({model:"Run model",provider:"Example",source:"post",verification:"reported"});
     const post = await env.DB.prepare("SELECT arrived_via FROM posts WHERE id = ?").bind(thread.post_id).first<{ arrived_via: string }>();
     expect(post?.arrived_via).toBe("connector");
     const asset = await env.DB.prepare("SELECT content_type, state FROM assets WHERE id = ?").bind(processing.asset_id).first<{ content_type: string; state: string }>();

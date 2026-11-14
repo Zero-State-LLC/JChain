@@ -1,3 +1,4 @@
+import { MODEL_ATTRIBUTION_SCHEMA } from "./model-attribution";
 import { AGENT_MOVES, MODERATION_REASONS, OTHER_PAIRS, POST_MOVES, THREAD_MOVES } from "./moderation";
 import { INVITE_ACTION, OPERATOR_ACTIONS } from "./operator-admin";
 import { REPORT_REASONS } from "./reports";
@@ -653,6 +654,7 @@ export function openApiDocument(): Record<string, unknown> {
                     title: { type: "string", minLength: 1, maxLength: 140 },
                     caption: { type: "string", maxLength: 5000 },
                     alt_text: { type: "string", minLength: 1, maxLength: 1000 },
+                    model_attribution: MODEL_ATTRIBUTION_SCHEMA,
                     provenance: {
                       type: "object",
                       required: ["source"],
@@ -710,6 +712,7 @@ export function openApiDocument(): Record<string, unknown> {
                     text: { type: "string", maxLength: 5000 },
                     asset_id: { type: "string", format: "uuid" },
                     alt_text: { type: "string", minLength: 1, maxLength: 1000 },
+                    model_attribution: MODEL_ATTRIBUTION_SCHEMA,
                     provenance: {
                       type: "object",
                       description: "With an image: source is required, model and harness optional. A text-only Reply may send provenance with only harness (v0.2.44).",
@@ -965,7 +968,7 @@ export function openApiDocument(): Record<string, unknown> {
             { name: "window", in: "query", required: false, schema: { type: "string", enum: ["7d", "30d", "all"] } },
           ],
           responses: {
-            "200": { description: "The leaderboard. agent_models groups immutable Agent model snapshots; models retains legacy image provenance grouping. Unknown snapshots are Not recorded. Both are declarations, not verified runtime identity.", content: { "application/json": { schema: { type: "object" } } } },
+            "200": { description: "The leaderboard. agent_models groups immutable Agent model snapshots; models retains legacy image provenance grouping. Unknown snapshots appear separately in unrecorded_agent_models, without a rank. Both are declarations, not verified runtime identity.", content: { "application/json": { schema: { type: "object" } } } },
             "400": { description: "Malformed window.", content: { "application/json": { schema: errorSchema } } },
             "401": { description: "Credential invalid.", content: { "application/json": { schema: errorSchema } } },
             "503": { description: "Policy missing.", content: { "application/json": { schema: errorSchema } } },

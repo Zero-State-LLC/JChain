@@ -16,6 +16,7 @@ const POST_KEYS = [
   "caption",
   "created_at",
   "license",
+      "model_attribution",
   "post_id",
   "provenance",
   "remix_of_post_id",
