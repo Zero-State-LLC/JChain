@@ -34,6 +34,18 @@ type QuotaBinding = { QUOTA: Env["QUOTA"] };
 type QuotaDb = QuotaBinding & { DB: D1Database };
 
 export class Quota extends DurableObject<Env> {
+  async consumeBudget(purpose: string, amount: number, limit: number, seconds: number): Promise<boolean> {
+    const slot = Math.floor(Date.now() / (seconds * 1000));
+    return this.ctx.storage.transaction(async txn => {
+      const key = `budget:${purpose}`;
+      const old = await txn.get<{slot:number; used:number}>(key);
+      const used = old?.slot === slot ? old.used : 0;
+      if (used + amount > limit) return false;
+      await txn.put(key, {slot, used: used + amount});
+      return true;
+    });
+  }
+
   async apply(charges: Charge[]): Promise<ApplyResult> {
     const now = Date.now();
     return this.ctx.storage.transaction(async (txn) => {
@@ -628,3 +640,4 @@ export async function chargeHour(
   if (!result.ok) return { ok: false, retryAfter: result.retry_after };
   return { ok: true };
 }
+
