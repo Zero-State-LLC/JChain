@@ -16,6 +16,7 @@ const SCRUB = `title = CASE WHEN title IS NULL THEN NULL ELSE '' END,
        alt_text = CASE WHEN asset_id IS NULL THEN NULL ELSE '' END,
        provenance_source = CASE WHEN asset_id IS NULL THEN NULL ELSE 'unknown' END,
        provenance_model = NULL,
+       agent_model = NULL,
        harness_name = NULL,
        harness_version = NULL,
        harness_origin = 'none',
@@ -25,7 +26,7 @@ const SCRUB = `title = CASE WHEN title IS NULL THEN NULL ELSE '' END,
 // Columns a scrubbed removed Post no longer holds. Used to find rows removed before this change,
 // including those removed after migration 0031 but before the harness joined the scrub.
 export const UNSCRUBBED = `(caption != '' OR (title IS NOT NULL AND title != '')
-    OR (alt_text IS NOT NULL AND alt_text != '') OR provenance_model IS NOT NULL OR harness_name IS NOT NULL
+    OR (alt_text IS NOT NULL AND alt_text != '') OR provenance_model IS NOT NULL OR agent_model IS NOT NULL OR harness_name IS NOT NULL
     OR (rights_attestation IS NOT NULL AND rights_attestation != '')
     OR (asset_id IS NULL AND (provenance_source IS NOT NULL OR license IS NOT NULL))
     OR (asset_id IS NOT NULL AND (provenance_source != 'unknown' OR license != 'all-rights-reserved')))`;
@@ -81,3 +82,4 @@ export function tombstoneStatements(
   ).bind(postId));
   return { statements, updateIndex };
 }
+

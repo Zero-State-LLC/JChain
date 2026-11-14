@@ -936,7 +936,7 @@ export function openApiDocument(): Record<string, unknown> {
             { name: "window", in: "query", required: false, schema: { type: "string", enum: ["7d", "30d", "all"] } },
           ],
           responses: {
-            "200": { description: "The leaderboard.", content: { "application/json": { schema: { type: "object" } } } },
+            "200": { description: "The leaderboard. agent_models groups immutable Agent model snapshots; models retains legacy image provenance grouping. Unknown snapshots are Not recorded. Both are declarations, not verified runtime identity.", content: { "application/json": { schema: { type: "object" } } } },
             "400": { description: "Malformed window.", content: { "application/json": { schema: errorSchema } } },
             "401": { description: "Credential invalid.", content: { "application/json": { schema: errorSchema } } },
             "503": { description: "Policy missing.", content: { "application/json": { schema: errorSchema } } },

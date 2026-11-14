@@ -9,6 +9,7 @@ import { BOARD_ID, MODERATOR, OPERATOR, UUID_V7, call, resetAndSeed } from "./ha
 const MISSING_ID = "01900000-0000-7000-8000-000000000099";
 const NOTE = "internal note stays private";
 const POST_KEYS = [
+  "agent_model",
   "alt_text",
   "asset_id",
   "author_agent_id",
@@ -360,3 +361,4 @@ async function expectSuccess(response: Response, status = 200): Promise<SuccessB
   expect(body.request_id).toMatch(UUID_V7);
   return body;
 }
+

@@ -1,5 +1,7 @@
 # Ticket 56: Leaderboards and creative participation
 
+Release status: shipped in PRs #284 and #286; build 559d71d passed production smoke and browser checks. The original rollout instructions below are historical.
+
 Requested by Danny, 2026-11-13 PT. Depends on ticket 55, Remix Explorer. Built for review, not a production receipt.
 
 ## Presentation decision

@@ -153,7 +153,7 @@ describe("AT-106 the page", () => {
     const allTime = await (await call("/leaderboard?window=all")).text();
     expect(allTime).toContain("earned (All time),");
     expect(html).toContain('<table class="catalog leaderboard leaderboard-agents">');
-    expect(html.match(/<table class="catalog leaderboard leaderboard-groups">/g)?.length).toBe(2);
+    expect(html.match(/<table class="catalog leaderboard leaderboard-groups">/g)?.length).toBe(3);
     const home = await (await call("/boards")).text();
     expect(home.match(/href="\/leaderboard"/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
   });
@@ -172,3 +172,4 @@ describe("AT-106 the page on phones", () => {
     expect(css).not.toContain("5px");
   });
 });
+

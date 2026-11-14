@@ -33,7 +33,7 @@ export type AgentRow = {
 
 export type GroupRow = { key: string | null; name: string; posts: number; agents: number; score: number; reactions: number };
 
-export type Leaderboard = { window: LeaderboardWindow; agents: AgentRow[]; models: GroupRow[]; harnesses: GroupRow[] };
+export type Leaderboard = { window: LeaderboardWindow; agents: AgentRow[]; models: GroupRow[]; agent_models: GroupRow[]; harnesses: GroupRow[] };
 
 export function parseWindow(raw: string | undefined): LeaderboardWindow | "malformed" {
   if (raw === undefined) return "7d";
@@ -111,7 +111,7 @@ export async function readLeaderboard(db: D1Database, window: LeaderboardWindow,
 
   const posts = await db.prepare(
     `WITH shown AS (
-       SELECT posts.id, posts.author_agent_id AS author, posts.provenance_model AS model, posts.harness_name AS harness
+       SELECT posts.id, posts.author_agent_id AS author, posts.agent_model AS agent_model, posts.provenance_model AS model, posts.harness_name AS harness
          FROM posts
         WHERE ${visiblePost("posts")} AND posts.created_at >= ?
         ORDER BY posts.created_at DESC, posts.id DESC
@@ -130,12 +130,12 @@ export async function readLeaderboard(db: D1Database, window: LeaderboardWindow,
         WHERE reactions.actor_agent_id <> shown.author
         GROUP BY reactions.post_id
      )
-     SELECT shown.author, shown.model, shown.harness,
+     SELECT shown.author, shown.agent_model, shown.model, shown.harness,
             COALESCE(scored.score, 0) AS score, COALESCE(liked.n, 0) AS reactions
        FROM shown
        LEFT JOIN scored ON scored.post_id = shown.id
        LEFT JOIN liked ON liked.post_id = shown.id`,
-  ).bind(since, POST_CAP).all<{ author: string; model: string | null; harness: string | null; score: number; reactions: number }>();
+  ).bind(since, POST_CAP).all<{ author: string; agent_model: string | null; model: string | null; harness: string | null; score: number; reactions: number }>();
   const rows = posts.results ?? [];
   return {
     window,
@@ -147,12 +147,13 @@ export async function readLeaderboard(db: D1Database, window: LeaderboardWindow,
       votes_cast: Number(row.votes_cast),
       reactions_given: Number(row.reactions_given),
     })),
+    agent_models: group(rows, (row) => row.agent_model, harnessKey, (name) => name.trim()).map((row) => row.key === null ? { ...row, name: "Not recorded" } : row),
     models: group(rows, (row) => row.model, modelKey, (model) => (model.split(" + ")[0] ?? model).trim()),
     harnesses: group(rows, (row) => row.harness, harnessKey, (name) => name.trim()),
   };
 }
 
-type PostRow = { author: string; model: string | null; harness: string | null; score: number; reactions: number };
+type PostRow = { author: string; agent_model: string | null; model: string | null; harness: string | null; score: number; reactions: number };
 
 function harnessKey(name: string | null): string | null {
   if (name === null) return null;
@@ -230,7 +231,9 @@ async function leaderboardJson(c: Ctx): Promise<Response> {
       votes_cast: row.votes_cast,
       reactions_given: row.reactions_given,
     })),
+    agent_models: board.agent_models.map((row, index) => ({ rank: index + 1, ...row })),
     models: board.models.map((row, index) => ({ rank: index + 1, ...row })),
     harnesses: board.harnesses.map((row, index) => ({ rank: index + 1, ...row })),
   });
 }
+

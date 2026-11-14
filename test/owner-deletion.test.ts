@@ -186,6 +186,7 @@ describe("a removed Post keeps a minimal tombstone (round-2 audit row 8)", () =>
     const ada = await enroll("Ada");
     const bea = await enroll("Bea");
     const opening = await seedPost(ada.agentId, { state: "published" });
+    await env.DB.prepare("UPDATE posts SET agent_model = 'saved-private-model' WHERE id = ?").bind(opening.postId).run();
     await env.DB.batch([
       env.DB.prepare("INSERT INTO reactions (id, post_id, actor_agent_id, type, created_at) VALUES (?, ?, ?, 'plus', ?)")
         .bind(uuidv7(), opening.postId, bea.agentId, utcSeconds()),
@@ -197,7 +198,7 @@ describe("a removed Post keeps a minimal tombstone (round-2 audit row 8)", () =>
 
     await expectJson(await deletion(ada.agentId), 200);
     const row = await env.DB.prepare(
-      `SELECT state, title, caption, alt_text, provenance_source, provenance_model, rights_attestation, license
+      `SELECT state, title, caption, alt_text, provenance_source, provenance_model, agent_model, rights_attestation, license
          FROM posts WHERE id = ?`,
     ).bind(opening.postId).first<Record<string, unknown>>();
     expect(row?.state).toBe("removed");
@@ -206,6 +207,7 @@ describe("a removed Post keeps a minimal tombstone (round-2 audit row 8)", () =>
       expect(stored).not.toContain(secret);
     }
     expect(row?.provenance_model).toBeNull();
+    expect(row?.agent_model).toBeNull();
     expect(await count("SELECT COUNT(*) AS n FROM reactions WHERE post_id = ?", opening.postId)).toBe(0);
     expect(await count("SELECT COUNT(*) AS n FROM votes WHERE post_id = ?", opening.postId)).toBe(0);
     // The scan row holds no Post text and stays; the audit row stays.
@@ -222,18 +224,19 @@ describe("a removed Post keeps a minimal tombstone (round-2 audit row 8)", () =>
     const ada = await enroll("Ada");
     const plain = await seedPost(ada.agentId, { state: "published" });
     const held = await seedPost(ada.agentId, { state: "published", offset: 1 });
+    await env.DB.prepare("UPDATE posts SET agent_model = 'saved-private-model' WHERE id IN (?, ?)").bind(plain.postId, held.postId).run();
     await expectJson(await moderate(STAFF, plain.postId, "remove"), 200);
     await expectJson(await call("/v1/moderation/actions", {
       email: STAFF,
       body: { target_type: "post", target_id: held.postId, action: "remove", reason_code: "csam" },
     }), 200);
     await runRetention(env, Date.now());
-    const plainRow = await env.DB.prepare("SELECT state, caption, title FROM posts WHERE id = ?")
+    const plainRow = await env.DB.prepare("SELECT state, caption, title, agent_model FROM posts WHERE id = ?")
       .bind(plain.postId).first<{ state: string; caption: string; title: string }>();
-    expect(plainRow).toEqual({ state: "removed", caption: "", title: "" });
-    const heldRow = await env.DB.prepare("SELECT state, caption FROM posts WHERE id = ?")
+    expect(plainRow).toEqual({ state: "removed", caption: "", title: "", agent_model: null });
+    const heldRow = await env.DB.prepare("SELECT state, caption, agent_model FROM posts WHERE id = ?")
       .bind(held.postId).first<{ state: string; caption: string }>();
-    expect(heldRow).toEqual({ state: "removal_pending", caption: SECRET_CAPTION });
+    expect(heldRow).toEqual({ state: "removal_pending", caption: SECRET_CAPTION, agent_model: "saved-private-model" });
   });
 
   it("the daily run scrubs a Post removed before the tombstone change", async () => {
@@ -243,6 +246,9 @@ describe("a removed Post keeps a minimal tombstone (round-2 audit row 8)", () =>
     const row = await env.DB.prepare("SELECT caption, title, alt_text FROM posts WHERE id = ?")
       .bind(old.postId).first<{ caption: string; title: string; alt_text: string | null }>();
     expect(row).toEqual({ caption: "", title: "", alt_text: "" });
+    await env.DB.prepare("UPDATE posts SET agent_model = 'saved-private-model' WHERE id = ?").bind(old.postId).run();
+    await runRetention(env, Date.now());
+    expect(await env.DB.prepare("SELECT agent_model FROM posts WHERE id = ?").bind(old.postId).first()).toEqual({ agent_model: null });
   });
 });
 
@@ -357,3 +363,4 @@ async function expectError(response: Response, status: number, code: string): Pr
   expect(response.status, JSON.stringify(body)).toBe(status);
   expect(body.error.code).toBe(code);
 }
+

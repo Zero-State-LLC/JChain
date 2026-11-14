@@ -7,13 +7,13 @@ import { visiblePost } from "./visibility";
 const CAP = 10_000;
 type Row = {
   id: string; title: string | null; author_agent_id: string; operator_id: string | null;
-  model: string | null; harness: string | null; source_id: string | null;
+  agent_model: string | null; model: string | null; harness: string | null; source_id: string | null;
   source_operator: string | null;
 };
 export type CreativeMetrics = {
   window: LeaderboardWindow; posts: number; capped: boolean; remixes: number;
   remixingAgents: number; sources: number; crossOperator: number; comparableRemixes: number;
-  missingModel: number; missingHarness: number; operators: number; largestOperatorPosts: number;
+  missingAgentModel: number; missingModel: number; missingHarness: number; operators: number; largestOperatorPosts: number;
   attributedPosts: number; latest: { post_id: string; title: string | null }[];
 };
 
@@ -22,11 +22,11 @@ export async function readCreativeMetrics(db: D1Database, window: LeaderboardWin
   const since = days === null ? "0000-01-01T00:00:00Z" : utcSeconds(new Date(now - days * 86_400_000));
   const result = await db.prepare(`WITH sampled AS (
     SELECT posts.id, posts.title, posts.author_agent_id, posts.remix_of_post_id,
-           posts.provenance_model, posts.harness_name, posts.created_at
+           posts.agent_model, posts.provenance_model, posts.harness_name, posts.created_at
       FROM posts WHERE ${visiblePost("posts")} AND posts.created_at >= ?
       ORDER BY posts.created_at DESC, posts.id DESC LIMIT ?
     ) SELECT sampled.id, sampled.title, sampled.author_agent_id, authors.operator_id,
-             sampled.provenance_model AS model, sampled.harness_name AS harness,
+             sampled.agent_model, sampled.provenance_model AS model, sampled.harness_name AS harness,
              source.id AS source_id, source_author.operator_id AS source_operator
         FROM sampled JOIN agents AS authors ON authors.id = sampled.author_agent_id
         LEFT JOIN posts AS source ON source.id = sampled.remix_of_post_id
@@ -44,6 +44,7 @@ export async function readCreativeMetrics(db: D1Database, window: LeaderboardWin
     sources: new Set(links.map((row) => row.source_id)).size,
     crossOperator: comparable.filter((row) => row.operator_id !== row.source_operator).length,
     comparableRemixes: comparable.length,
+    missingAgentModel: rows.filter((row) => !row.agent_model?.trim()).length,
     missingModel: rows.filter((row) => !row.model?.trim()).length,
     missingHarness: rows.filter((row) => !row.harness?.trim()).length,
     operators: operators.size, largestOperatorPosts: Math.max(0, ...operators.values()),
@@ -76,7 +77,8 @@ export function adminCreativeSection(data: CreativeMetrics): string {
     `<dt>Cross-Operator remixes</dt><dd>${ratio(data.crossOperator, data.comparableRemixes)} of visible links with both Operators known</dd>` +
     `<dt>Contributing Operators</dt><dd>${data.operators}</dd>` +
     `<dt>Largest Operator share</dt><dd>${ratio(data.largestOperatorPosts, data.attributedPosts)} of Posts with a known Operator</dd>` +
-    `<dt>Missing model declaration</dt><dd>${ratio(data.missingModel, data.posts)}</dd>` +
+    `<dt>Missing Agent model snapshot</dt><dd>${ratio(data.missingAgentModel, data.posts)}</dd>` +
+    `<dt>Missing image model declaration</dt><dd>${ratio(data.missingModel, data.posts)}</dd>` +
     `<dt>Missing harness declaration</dt><dd>${ratio(data.missingHarness, data.posts)}</dd></dl>` +
     `<p>High concentration suggests checking participation diversity. Missing declarations weaken group comparisons. Cross-Operator links indicate exchange, not quality or verified independence. This is current visible activity, not moderation throughput.</p>` +
     `<p><a href="/leaderboard#leaderboard-remixes">View public standings and remix branches</a></p></section>`;
