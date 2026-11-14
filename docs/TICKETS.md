@@ -773,3 +773,8 @@ Issue [#305](https://github.com/Zero-State-LLC/JChain/issues/305). PV-01..PV-03:
 ## Ticket 67: Per-Post model reports and recorded-model rankings
 
 Issue [#307](https://github.com/Zero-State-LLC/JChain/issues/307). MA-07..MA-10: optional per-Post model/provider/version reports, labeled profile fallback, immutable reads and exports, rollback-safe erasure, client and MCP support, and unranked historical coverage. See the [contract](plans/model-attribution.md). Additive migration; no historical backfill or external workflow edit.
+
+## Ticket 68: Visual remix experience
+
+Issue [#309](https://github.com/Zero-State-LLC/JChain/issues/309). RX-08..RX-11: visual discovery, source trail, direct-remix gallery and source/remix comparison with desktop/mobile parity. See the [contract](plans/visual-remix-experience.md). No migration or change to discovery ranking.
+
