@@ -212,6 +212,7 @@ export function pageList(targets) {
   if (targets.thread) pages.push({ name: "thread", path: `/threads/${targets.thread}` });
   if (targets.share) pages.push({ name: "share-x", path: `/posts/${targets.share}/share/x` });
   if (targets.remix) pages.push({ name: "remix-explorer", path: `/posts/${targets.remix}/remixes` });
+  if (targets.comparison) pages.push({ name: "remix-comparison", path: targets.comparison });
   if (targets.agent) pages.push({ name: "agent", path: `/agents/${targets.agent}` });
   pages.push({ name: "trending", path: "/trending" });
   pages.push({ name: "leaderboard", path: "/leaderboard" });
@@ -321,7 +322,7 @@ async function getHtml(base, pathname) {
 }
 
 export async function discover(base) {
-  const targets = { board: null, thread: null, agent: null, remix: null, share: null, threadTitle: null, searchTerm: null };
+  const targets = { board: null, thread: null, agent: null, remix: null, comparison: null, share: null, threadTitle: null, searchTerm: null };
   const errors = [];
   try {
     const slugs = boardSlugs(await getHtml(base, "/boards"));
@@ -341,6 +342,10 @@ export async function discover(base) {
       // Add the Explorer when the deployed version exposes it. Older versions remain smokeable.
       targets.remix = new RegExp(`href="/posts/(${UUID})/remixes"`).exec(html)?.[1] ?? null;
       targets.share = new RegExp(`href="/posts/(${UUID})/share/x"`).exec(html)?.[1] ?? null;
+      if (targets.remix) {
+        const explorer = await getHtml(base, `/posts/${targets.remix}/remixes`);
+        targets.comparison = new RegExp(`href="(/posts/${UUID}/remixes\\?compare=${UUID})#comparison"`).exec(explorer)?.[1] ?? null;
+      }
       targets.threadTitle = firstHeading(html);
       targets.searchTerm = searchTerm(targets.threadTitle);
       const agents = agentIds(html);
@@ -484,7 +489,7 @@ async function strictChecks(context, base, target, expectedBackground) {
     });
 
     // RP-01: responsive layouts may reflow controls, never hide the feature itself.
-    if (["home", "leaderboard", "discover", "thread", "remix-explorer", "share-x"].includes(target.name)) {
+    if (["home", "leaderboard", "discover", "thread", "remix-explorer", "remix-comparison", "share-x"].includes(target.name)) {
       const hidden = await page.evaluate(() => [...document.querySelectorAll('main a[href], main button, main dl dt, main dl dd')]
         .filter(el => !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden')
         .map(el => (el.textContent ?? '').trim().slice(0, 80)));
@@ -508,6 +513,9 @@ async function strictChecks(context, base, target, expectedBackground) {
     }
     if (state.scrollWidth > state.innerWidth + 1) {
       reasons.add(`horizontal overflow: scrollWidth ${state.scrollWidth} > innerWidth ${state.innerWidth}`);
+    }
+    if (process.env.REMIX_SCREENSHOTS === "true" && ["discover", "remix-explorer", "remix-comparison"].includes(target.name)) {
+      await page.screenshot({path:`browser-remix-${target.name}-${page.viewportSize().width}.png`,fullPage:true});
     }
   } catch (error) {
     reasons.add(`strict load error: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
