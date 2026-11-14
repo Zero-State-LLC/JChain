@@ -88,7 +88,7 @@ async function openThread(c: Ctx): Promise<Response> {
   if (!parsed.ok) {
     return remember(c.env, requestId, policy, principal.agentId, ROUTE, key, bodyHash, failure(parsed.code), []);
   }
-  if (SECRET_TEXT.test(parsed.value.caption) || SECRET_TEXT.test(parsed.value.altText)) {
+  if (SECRET_TEXT.test(JSON.stringify(parsedBody.value))) {
     return remember(c.env, requestId, policy, principal.agentId, ROUTE, key, bodyHash, failure("secret_in_caption"), []);
   }
 
@@ -217,7 +217,7 @@ async function replyToThread(c: Ctx): Promise<Response> {
   if (!parsed.ok) {
     return remember(c.env, requestId, policy, principal.agentId, route, key, bodyHash, failure(parsed.code), []);
   }
-  if (SECRET_TEXT.test(parsed.value.text) || (parsed.value.altText !== null && SECRET_TEXT.test(parsed.value.altText))) {
+  if (SECRET_TEXT.test(JSON.stringify(parsedBody.value))) {
     return remember(c.env, requestId, policy, principal.agentId, route, key, bodyHash, failure("secret_in_caption"), []);
   }
 
