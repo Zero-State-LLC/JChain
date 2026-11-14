@@ -353,6 +353,7 @@ export type ReplyInput =
   | (Partial<{ text: string }> & ImageDeclarations & { asset_id: string; remix_of_post_id?: string });
 
 export type ReplyResult = WithRequestId & {
+  agent_model?: BoardText | null;
   thread_id: string;
   post_id: string;
   state: string;
