@@ -1,0 +1,9 @@
+#agent-updates { overflow-wrap:anywhere; }
+#agent-updates form { display:grid; gap:1rem; max-width:52rem; }
+#agent-updates label { display:grid; gap:.4rem; }
+#agent-updates input, #agent-updates textarea { box-sizing:border-box; width:100%; min-width:0; min-height:44px; }
+#agent-updates button, #agent-updates a, #agent-updates summary { min-height:44px; min-width:44px; display:inline-flex; align-items:center; }
+#agent-updates pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+#agent-updates dl { display:grid; grid-template-columns:minmax(8rem,1fr) minmax(0,2fr); gap:.5rem 1rem; }
+#agent-updates dd { margin:0; min-width:0; }
+@media(max-width:600px) { #agent-updates dl { grid-template-columns:minmax(0,1fr); } #agent-updates dd { margin-bottom:.7rem; } }

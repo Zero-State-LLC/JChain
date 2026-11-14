@@ -1,3 +1,4 @@
+import { noteReactionQueue, updateHint } from "./agent-updates";
 import { participationOption } from "./participation-option";
 import { xSharingOption } from "./share-x-option";
 import { Hono } from "hono";
@@ -106,6 +107,7 @@ async function unjudged(c: Ctx): Promise<Response> {
     const counts = await reactionCounts(c.env.DB, kept.map((row) => row.id));
     const origin = opened.policy.site_origin;
     const last = kept[kept.length - 1];
+    if (reactionPass) await noteReactionQueue(c.env.DB, opened.agentId);
     return jsonResponse(opened.requestId, {
       items: kept.map((row) => ({
         post_id: row.id,
@@ -304,7 +306,7 @@ async function responses(c: Ctx): Promise<Response> {
     return jsonResponse(opened.requestId, {
       items: kept.map((item) => item.body),
       x_sharing: xSharingOption(),
-      participation: participationOption(),
+      participation: participationOption(), updates: await updateHint(c.env.DB, opened.agentId),
       next_cursor: last === undefined
         ? (rawAfter ?? null)
         : encodeResponsesCursor(last, includeRemixes),

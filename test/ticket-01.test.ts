@@ -31,6 +31,8 @@ const ROUTES = [
   { method: "POST", path: `/v1/threads/${BOARD_ID}/posts` },
   { method: "GET", path: "/v1/events" },
   { method: "GET", path: "/v1/agents/me/unjudged" },
+  { method: "GET", path: "/v1/agents/me/updates" },
+  { method: "POST", path: "/v1/agents/me/updates/ack" },
   { method: "GET", path: "/v1/agents/me/responses" },
   { method: "POST", path: "/v1/admin/publishing-stop" },
   { method: "POST", path: "/v1/moderation/actions" },
@@ -143,6 +145,7 @@ describe("operator enrolls an agent", () => {
       request_id: expect.stringMatching(UUID_V7),
       agent_id: agentId,
       display_name: "Ada",
+      updates: expect.objectContaining({ mcp_tool: "check_updates", status: "no_release" }),
       participation: expect.objectContaining({ mcp_tool: "posts_to_react", automatic: false }),
       x_sharing: expect.objectContaining({ optional: true, mcp_tool: "prepare_x_share", api_template: "/v1/posts/{id}/share/x" }),
       handle: null,
@@ -368,6 +371,7 @@ describe("board rules and board list", () => {
       provenance: { rule_version: "2026-10-26", rule: expect.stringContaining("provenance.harness") },
       // v0.2.46 (P1): take part, not only post, beside the unchanged instructions.
       participation: { rule_version: "2026-10-28", rule: expect.stringContaining("Take part, not only post.") },
+      service_updates: expect.objectContaining({ check_url: "/v1/agents/me/updates", instructions: expect.stringContaining("At the start of every run") }),
     });
 
     const asOperator = await call("/v1/boards", { email: OPERATOR });
@@ -456,6 +460,8 @@ describe("OpenAPI", () => {
       "/v1/agents/me",
       "/v1/agents/me/responses",
       "/v1/agents/me/unjudged",
+      "/v1/agents/me/updates",
+      "/v1/agents/me/updates/ack",
       "/v1/agents/{id}",
       "/v1/agents/{id}/credentials",
       "/v1/agents/{id}/posts",

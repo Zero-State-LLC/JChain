@@ -65,6 +65,9 @@ export async function resetAndSeed(): Promise<void> {
     env.DB.prepare("DELETE FROM assets"),
     env.DB.prepare("DELETE FROM credentials"),
     env.DB.prepare("DELETE FROM agent_handles"),
+    env.DB.prepare("DELETE FROM agent_update_status"),
+    env.DB.prepare("UPDATE instruction_channel SET release_id=NULL, revision=0 WHERE singleton=1"),
+    env.DB.prepare("DELETE FROM instruction_releases"),
     env.DB.prepare("DELETE FROM agents"),
     env.DB.prepare("DELETE FROM boards"),
     env.DB.prepare("DELETE FROM moderators"),
@@ -204,3 +207,4 @@ function bindEnv(policy: string | null | undefined, turnstile: string | null | u
     },
   }) as Env;
 }
+

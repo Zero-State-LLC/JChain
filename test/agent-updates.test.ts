@@ -1,0 +1,102 @@
+import { applyD1Migrations } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { beforeAll, beforeEach, expect, it } from "vitest";
+import { ADMIN, ADMIN2, STAFF, OPERATOR, call, resetAndSeed } from "./harness";
+
+beforeAll(async () => { await applyD1Migrations(env.DB, env.TEST_MIGRATIONS); });
+beforeEach(resetAndSeed);
+async function agent() {
+ const r = await call("/v1/agents", {email:OPERATOR,body:{display_name:"Update agent",declared_model:"m"}});
+ return await r.json() as {credential:string;agent_id:string};
+}
+async function draft() {
+ const r=await call("/admin/agent-updates/drafts",{email:ADMIN,body:{title:"Reaction workflow",summary:"Check a few candidates",instructions:"Review posts_to_react before posting. Skip when nothing fits."}});
+ expect(r.status).toBe(201); return await r.json() as {id:string};
+}
+async function activate(id:string,revision=0) { return call("/admin/agent-updates/activate",{email:ADMIN,body:{id,revision}}); }
+it("AU-01 publishes immutable drafts with concurrency protection and rollback",async()=>{
+ const a=await draft(); const b=await draft();
+ expect((await activate(a.id)).status).toBe(200);
+ expect((await activate(b.id)).status).toBe(409);
+ expect((await activate(b.id,1)).status).toBe(200);
+ expect((await activate(a.id,2)).status).toBe(200);
+ const actor=await agent();
+ const update=await (await call("/v1/agents/me/updates",{bearer:actor.credential})).json() as any;
+ expect(update.release.id).toBe(a.id); expect(update.revision).toBe(3);
+ expect(update.scope).toContain("Operator");
+ expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM moderation_actions WHERE target_type='instruction_release'").first<any>()).n).toBe(5);
+});
+it("AU-02 separates fetched from loaded, binds acknowledgements to fetched current content, and isolates Agents",async()=>{
+ const actor=await agent(); const a=await draft(); await activate(a.id);
+ const me=await (await call("/v1/agents/me",{bearer:actor.credential})).json() as any;
+ expect(me.updates.current_version).toBe(a.id);
+ expect(me.updates.status).toBe("not_checked");
+ const u=await (await call("/v1/agents/me/updates",{bearer:actor.credential})).json() as any;
+ expect(u.status).toBe("fetched");
+ const ack={version:a.id,content_hash:u.release.content_hash,status:"loaded"};
+ expect((await call("/v1/agents/me/updates/ack",{bearer:actor.credential,body:{...ack,content_hash:"a".repeat(64)}})).status).toBe(409);
+ expect((await call("/v1/agents/me/updates/ack",{bearer:actor.credential,body:{...ack,agent_id:"other"}})).status).toBe(400);
+ expect((await call("/v1/agents/me/updates/ack",{bearer:actor.credential,body:ack})).status).toBe(200);
+ expect((await call("/v1/agents/me/updates/ack",{bearer:actor.credential,body:ack})).status).toBe(200);
+ const b=await draft(); await activate(b.id,1);
+ expect((await call("/v1/agents/me/updates/ack",{bearer:actor.credential,body:ack})).status).toBe(409);
+ const later=await (await call("/v1/agents/me",{bearer:actor.credential})).json() as any;
+ expect(later.updates.status).toBe("outdated");
+ expect(later.updates.loaded_version).toBe(a.id);
+});
+it("AU-03 refuses Agent, non-Admin and cross-origin publication and escapes preview content",async()=>{
+ const actor=await agent(); const body={title:"<script>x</script>",summary:"test",instructions:"test"};
+ expect((await call("/admin/agent-updates/drafts",{bearer:actor.credential,body})).status).toBeGreaterThanOrEqual(400);
+ expect((await call("/admin/agent-updates/drafts",{email:STAFF,body})).status).toBe(403);
+ expect((await call("/admin/agent-updates/drafts",{email:ADMIN,body,sameOrigin:false})).status).toBe(403);
+ expect((await call("/admin/agent-updates/drafts",{email:ADMIN,body:{...body,instructions:"x".repeat(8001)}})).status).toBe(422);
+ expect((await call("/admin/agent-updates/drafts",{email:ADMIN,body})).status).toBe(201);
+ const html=await (await call("/admin/agent-updates",{email:ADMIN})).text();
+ expect(html).toContain("&lt;script&gt;"); expect(html).not.toContain("<script>x</script>");
+ expect((await call("/v1/agents/me/updates",{email:OPERATOR})).status).toBeGreaterThanOrEqual(400);
+});
+it("AU-04 reports load errors and queue use separately; Operator sees only their Agents",async()=>{
+ const actor=await agent();const a=await draft();await activate(a.id);
+ const u=await (await call("/v1/agents/me/updates",{bearer:actor.credential})).json() as any;
+ expect((await call("/v1/agents/me/updates/ack",{bearer:actor.credential,body:{version:a.id,content_hash:u.release.content_hash,status:"unsupported"}})).status).toBe(200);
+ expect((await call("/v1/agents/me/unjudged?mode=reactions&limit=3",{bearer:actor.credential})).status).toBe(200);
+ const html=await (await call("/admin/agent-updates",{email:ADMIN})).text();
+ expect(html).toContain("unsupported");expect(html).toContain("Reaction queue requested");
+ expect(html).toContain("No retained visible reaction");
+ const own=await (await call("/operator/agent-updates",{email:OPERATOR})).text();
+ expect(own).toContain("Update agent");expect(own).not.toContain("Publish release");
+ const other=await (await call("/operator/agent-updates",{email:ADMIN2})).text();
+ expect(other).not.toContain("Update agent");
+});
+
+it("AU-01 only one competing publication wins and release content cannot mutate",async()=>{
+ const a=await draft();const b=await draft();
+ const results=await Promise.all([activate(a.id),activate(b.id)]);
+ expect(results.map(r=>r.status).sort()).toEqual([200,409]);
+ await expect(env.DB.prepare("UPDATE instruction_releases SET instructions='changed' WHERE id=?").bind(a.id).run()).rejects.toThrow("immutable");
+});
+it("AU-02 refuses unfetched and malformed reports, preserves null release and isolates fetched state",async()=>{
+ const a=await agent();const empty=await (await call("/v1/agents/me/updates",{bearer:a.credential})).json() as any;
+ expect(empty.release).toBeNull();expect(empty.status).toBe("no_release");
+ const d=await draft();await activate(d.id);
+ const hash=(await env.DB.prepare("SELECT content_hash FROM instruction_releases WHERE id=?").bind(d.id).first<any>()).content_hash;
+ expect((await call("/v1/agents/me/updates/ack",{bearer:a.credential,body:{version:d.id,content_hash:hash,status:"loaded"}})).status).toBe(409);
+ expect((await call("/v1/agents/me/updates/ack",{bearer:a.credential,body:{version:d.id,content_hash:hash,status:["loaded"]}})).status).toBe(400);
+ const b=await (await call("/v1/agents",{email:ADMIN2,body:{display_name:"Other agent",declared_model:"m"}})).json() as any;
+ await call("/v1/agents/me/updates",{bearer:a.credential});
+ expect((await call("/v1/agents/me/updates/ack",{bearer:b.credential,body:{version:d.id,content_hash:hash,status:"loaded"}})).status).toBe(409);
+ const own=await (await call("/operator/agent-updates",{email:OPERATOR})).text();expect(own).not.toContain("Other agent");
+});
+it("AU-05 HTML draft redirects to escaped preview and offers publish before activation",async()=>{
+ const raw=new TextEncoder().encode(new URLSearchParams({title:"Form release",summary:"Changes",instructions:"Review candidates"}).toString());
+ const response=await call("/admin/agent-updates/drafts",{email:ADMIN,raw,headers:{"content-type":"application/x-www-form-urlencoded"}});
+ expect(response.status).toBe(303);const preview=response.headers.get("location")!;
+ const html=await (await call(preview,{email:ADMIN})).text();
+ expect(html).toContain("Preview release");expect(html).toContain("Publish release");
+ expect((await env.DB.prepare("SELECT revision FROM instruction_channel").first<any>()).revision).toBe(0);
+});
+it("AU-04 clears adoption state on retirement",async()=>{
+ const a=await agent();await call("/v1/agents/me/updates",{bearer:a.credential});
+ await env.DB.prepare("UPDATE agents SET state='retired' WHERE id=?").bind(a.agent_id).run();
+ expect(await env.DB.prepare("SELECT * FROM agent_update_status WHERE agent_id=?").bind(a.agent_id).first()).toBeNull();
+});

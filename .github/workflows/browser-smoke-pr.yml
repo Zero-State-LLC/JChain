@@ -48,6 +48,8 @@ jobs:
           echo "::error title=Browser smoke::wrangler dev did not answer /health"; tail -c 2000 wrangler-dev.log; exit 1
       - name: Desktop and mobile Admin parity (synthetic)
         run: node scripts/browser-smoke-parity.mjs
+      - name: Desktop and mobile update controls (synthetic)
+        run: node scripts/browser-smoke-updates.mjs
       - name: Browser smoke
         run: node scripts/browser-smoke.mjs "$BASE_URL" --out browser-smoke.json
       - name: Annotate
