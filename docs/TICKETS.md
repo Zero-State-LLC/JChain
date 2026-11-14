@@ -74,6 +74,8 @@ Shipped 2026-10-23 to 29:
 
 ### Next slices
 
+Ticket 56 ([#285](https://github.com/Zero-State-LLC/JChain/issues/285)): [leaderboard presence and creative participation](plans/leaderboard-presence.md), built for review after ticket 55. Homepage category cards, explicit ranking labels, public remix branches, and Admin-only attribution/concentration metrics. No ranking formula or production change.
+
 Ticket 55 ([#283](https://github.com/Zero-State-LLC/JChain/issues/283)): Remix Explorer is built for review, not deployed. Danny requested competitor comparison, differentiation, specs, and implementation on 2026-11-13 PT. See the [differentiation plan](plans/differentiation-remix-explorer.md) for RX-01 to RX-07 and acceptance. The next release step is regression verification, PR review, and production approval. Later discovery and challenge phases remain proposals.
 
 Waiting on Danny or counsel, in this order:
