@@ -940,11 +940,11 @@ async function receiveUpload(c: Ctx): Promise<Response> {
   const operatorCap = Math.min(policy.upload.max_bytes * 3, policy.quotas.agent.upload_bytes_per_day);
   const globalCap = Math.min(512 * 1024 * 1024, policy.hard_caps.r2_bytes);
   // Claim before writing R2. Counts expired rows too until retention removes their bytes.
-  const claimed = await c.env.DB.prepare(`UPDATE connector_uploads SET byte_size = ?
+  const claimed = await c.env.DB.prepare(`UPDATE connector_uploads SET byte_size = ?, expires_at = ?
     WHERE id = ? AND state = 'waiting' AND byte_size IS NULL AND expires_at > ?
       AND (SELECT COALESCE(SUM(byte_size),0) FROM connector_uploads WHERE operator_id = ?) + ? <= ?
       AND (SELECT COALESCE(SUM(byte_size),0) FROM connector_uploads) + ? <= ?`)
-    .bind(bytes.byteLength, row.id, utcSeconds(), row.operator_id, bytes.byteLength, operatorCap, bytes.byteLength, globalCap).run();
+    .bind(bytes.byteLength, utcSeconds(new Date(Date.now() + UPLOAD_MS)), row.id, utcSeconds(), row.operator_id, bytes.byteLength, operatorCap, bytes.byteLength, globalCap).run();
   if (Number(claimed.meta.changes ?? 0) !== 1) return htmlResponse(requestId, connectorUploadMessage("Upload already claimed or staging capacity reached."), 429);
   if (!(await chargeStaged(c.env, row.id, bytes.byteLength, policy.hard_caps.r2_bytes))) {
     await c.env.DB.prepare("UPDATE connector_uploads SET byte_size = NULL WHERE id = ? AND state = 'waiting'").bind(row.id).run();
