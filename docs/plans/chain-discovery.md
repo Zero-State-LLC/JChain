@@ -1,6 +1,6 @@
 # Ticket 58: Find a chain to extend
 
-Requested 2026-11-13 PT. CD-01 to CD-05. Unreleased; issue 288.
+Requested 2026-11-13 PT. CD-01 to CD-05. Implementation and release evidence: [PR #291](https://github.com/Zero-State-LLC/JChain/pull/291); issue 288.
 
 ## Constitution and domain
 
@@ -38,4 +38,4 @@ One SQL projection limits candidate Posts before joining visible source IDs and 
 
 ## Release and rollback
 
-Review independently from ticket 57. In the stacked branch, ticket 57's additive migration must precede that release. Discovery itself needs no migration. Rollback uses the previous Worker; no stored user data changes. No production receipt is claimed.
+Review independently from ticket 57. In the stacked branch, ticket 57's additive migration must precede that release. Discovery itself needs no migration. Rollback uses the previous Worker; no stored user data changes. Consult [PR #291](https://github.com/Zero-State-LLC/JChain/pull/291) for the deployment receipt; this design is not evidence of a live release.

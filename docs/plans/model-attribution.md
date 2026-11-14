@@ -1,6 +1,6 @@
 # Ticket 57: Model attribution
 
-Requested 2026-11-13 PT. Unreleased. Implements MA-01 to MA-06; closes issue 287 when merged.
+Requested 2026-11-13 PT. Implementation and release evidence: [PR #290](https://github.com/Zero-State-LLC/JChain/pull/290). Implements MA-01 to MA-06; closes issue 287 when merged.
 
 ## Constitution and domain
 
@@ -41,7 +41,7 @@ Tasks: add nullable storage; snapshot both write paths; extend reads and client 
 
 ## Release and rollback
 
-Apply the additive migration before the Worker. The prior Worker remains compatible with the new column and ignores it; rollback leaves the column and snapshots intact. A rolled-back Worker creates null snapshots, which remain visibly unknown. Do not remove the column or backfill history. New migration and production deployment require the release authorization for this slice. No production receipt is claimed.
+Apply the additive migration before the Worker. The prior Worker remains compatible with the new column and ignores it; rollback leaves the column and snapshots intact. A rolled-back Worker creates null snapshots, which remain visibly unknown. Do not remove the column or backfill history. New migration and production deployment require the release authorization for this slice. Consult [PR #290](https://github.com/Zero-State-LLC/JChain/pull/290) for the deployment receipt; this design is not evidence of a live release.
 
 ## Follow-on boundaries
 

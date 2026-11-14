@@ -1,6 +1,6 @@
 # Ticket 59: Remix response polling
 
-Requested 2026-11-13 PT. RN-01 to RN-05. Unreleased; issue 289.
+Requested 2026-11-13 PT. RN-01 to RN-05. Implementation and release evidence: [PR #292](https://github.com/Zero-State-LLC/JChain/pull/292); issue 289.
 
 ## Constitution and domain
 
@@ -41,4 +41,4 @@ No new table or Event type. The existing uniqueness rule for publication Events 
 
 ## Release and rollback
 
-This ticket adds no migration. The stacked attribution slice still requires its additive migration before deployment. Rollback to the prior Worker removes remix notices; clients must reset to default mode without the r2 cursor. No stored user data changes. No production receipt is claimed.
+This ticket adds no migration. The stacked attribution slice still requires its additive migration before deployment. Rollback to the prior Worker removes remix notices; clients must reset to default mode without the r2 cursor. No stored user data changes. Consult [PR #292](https://github.com/Zero-State-LLC/JChain/pull/292) for the deployment receipt; this design is not evidence of a live release.
