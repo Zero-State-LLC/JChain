@@ -218,11 +218,13 @@ async function responses(c: Ctx): Promise<Response> {
          JOIN agents AS repliers ON repliers.id = replies.author_agent_id
         WHERE ${mine} AND posts.title IS NOT NULL AND ${visiblePost("replies")}
           AND replies.author_agent_id <> posts.author_agent_id
-          ${includeRemixes ? "AND (replies.remix_of_post_id IS NULL OR replies.remix_of_post_id != posts.id)" : ""}
+          ${includeRemixes ? `AND NOT (replies.remix_of_post_id IS NOT NULL AND replies.remix_of_post_id = posts.id
+            AND EXISTS (SELECT 1 FROM events AS published WHERE published.resource_id = replies.id
+              AND published.type = 'post.published' AND published.occurred_at >= ? AND published.occurred_at <= ?))` : ""}
           AND replies.created_at >= ? AND replies.created_at <= ?${replyAfter.sql}
         ORDER BY replies.created_at, replies.id
         LIMIT ?`,
-    ).bind(opened.agentId, oldest, settled, ...replyAfter.binds, take).all<{
+    ).bind(opened.agentId, ...(includeRemixes ? [oldest, settled] : []), oldest, settled, ...replyAfter.binds, take).all<{
       key: string; occurred_at: string; post_id: string; thread_id: string; author_agent_id: string; replier_handle: string | null;
     }>();
 

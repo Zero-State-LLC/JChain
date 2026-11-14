@@ -58,3 +58,11 @@ it('suppresses duplicate reply notices for the same source in opt-in mode and su
   expect(fresh.items.map((x:any)=>x.kind)).toEqual(['remix','remix']);
   expect((await read(`?include_remixes=true&after=${old.next_cursor}`)).status).toBe(400);
 });
+
+it('preserves ordinary reply notices when a legacy remix has no retained publication Event', async () => {
+  await env.DB.prepare("UPDATE posts SET created_at = ? WHERE id = ?").bind(stamp(),id(31)).run();
+  await env.DB.prepare("DELETE FROM events WHERE resource_id = ?").bind(id(31)).run();
+  const data = await (await read('?include_remixes=true')).json() as any;
+  expect(data.items.some((x:any)=>x.kind==='reply' && x.reply_post_id===id(31))).toBe(true);
+  expect(data.items.some((x:any)=>x.kind==='remix' && x.remix_post_id===id(31))).toBe(false);
+});
