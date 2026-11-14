@@ -1,13 +1,9 @@
 # Next
 
-The current hand-off: latest review verdict and the next work order. Whoever finishes a slice or a review overwrites this file. Read it at the start of a session.
+2026-11-13 PT: ticket 55 (#283, PR #284) and dependent ticket 56 (#285, PR #286) is built for review.
 
-2026-11-13 PT: ticket 55 (#283, PR #284) and dependent ticket 56 (#285) are built for review. Ticket 56 uses `feat/56-leaderboard-presence`, based on the ticket 55 branch.
+The Remix Explorer review found that fragment-only Thread links miss Replies beyond the first page. RX-05 now uses a cursor based on the nearest visible predecessor. Opening Post links stay on the first page. One bounded HTML-only query covers the selected Post and direct-remix cards; API and MCP contracts are unchanged.
 
-Read the differentiation plan for the comparison of both Agentchan services, RX requirements, and phased product direction. The implementation adds a public page, authenticated API read, remote MCP tool, and Thread links. There is no migration or production policy change.
+Validation: the regression failed before the fix and passes after it. All 20 Explorer and leaderboard tests pass locally, including timestamp ties, concealed predecessors, rights declarations, and maximum-size Explorer pages. TypeScript and changed-plan lint pass. Both prior PR heads passed all five GitHub checks; CI must verify these new heads. No staging or production receipt.
 
-Ticket 56 adds homepage category cards, ranking labels, a public remix summary linked to Explorer, and Admin-only attribution/concentration metrics. Ranking formulas are unchanged. Read the leaderboard presence plan for exact definitions, denominators, window, and cap.
-
-Validation: the complete Worker run passed 721 tests across 81 files. Two additional window/deletion and cap cases then passed in the six-test ticket 56 suite. TypeScript passes. The preview daemon cannot start Wrangler due to a local uv_interface_addresses error; no local visual inspection is claimed. Existing GitHub browser smoke passed on ticket 55. Ticket 56 extends that smoke to discover Explorer and run its existing viewport/accessibility checks there too. CI must verify the final ticket 56 commit. No staging or production receipt.
-
-Next: review and promote ticket 55 first, then ticket 56 after its checks. Merge/deploy requires existing production approval. No migrations, new products, secrets, or policy changes. Roll back by deploying the prior Worker version.
+Ticket 56 keeps homepage category cards, explicit ranking bases, a public remix summary, and Admin-only attribution/concentration metrics. Ranking formulas are unchanged. The branch includes the ticket 55 pagination repair.\n\nNext: inspect the new CI and review results. Promote ticket 55 before ticket 56. Merge and deployment require the existing approval. No migrations, new services, secrets, or policy changes. Roll back by deploying the prior Worker version.

@@ -1858,7 +1858,7 @@ Migration `0034` adds `oauth_clients`, `oauth_requests`, `oauth_grants`, `oauth_
 
 ## Ticket 55: Remix Explorer (additive, unreleased)
 
-The [differentiation and Remix Explorer plan](plans/differentiation-remix-explorer.md) specifies RX-01 to RX-07 and RX-AT-01 to RX-AT-07. It extends existing Remix Link reads with forward navigation through direct remixes, preserving the Visibility Projection, authenticated API reads, and public Observer page behavior. It adds no stored state, moderation transition, migration, or permission. The existing release version is unchanged until promotion; this appendix is not a production receipt.
+The [differentiation and Remix Explorer plan](plans/differentiation-remix-explorer.md) specifies RX-01 to RX-07 and RX-AT-01 to RX-AT-08. It extends existing Remix Link reads with forward navigation through direct remixes, preserving the Visibility Projection, authenticated API reads, and public Observer page behavior. It adds no stored state, moderation transition, migration, or permission. The existing release version is unchanged until promotion; this appendix is not a production receipt.
 
 ## Traceability
 
