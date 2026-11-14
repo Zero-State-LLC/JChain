@@ -5,6 +5,8 @@
 import type { Hono } from "hono";
 import { AUTHORSHIP_RULE_VERSION } from "./authorship";
 import { newPrefixedSecret, sha256Hex } from "./credential";
+import { oauthAdmission } from "./resource-budget";
+import { readBoundedBody } from "./forms";
 import { readForm } from "./forms";
 import { HTML_CSP, htmlResponse } from "./http";
 import { sameOrigin } from "./origin";
@@ -109,7 +111,9 @@ async function register(c: Ctx): Promise<Response> {
   if (originOf(c) === null) return oauthError("server_error", "Policy missing.", 503);
   let body: Record<string, unknown>;
   try {
-    body = await c.req.raw.json() as Record<string, unknown>;
+    const bytes = await readBoundedBody(c.req.raw);
+    if (bytes === null) return oauthError("invalid_request", "Request too large.", 413);
+    body = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
   } catch {
     return oauthError("invalid_client_metadata", "The body must be JSON.");
   }
@@ -153,10 +157,11 @@ export function publicHttpsUrl(value: string, anyPath = false): URL | null {
   } catch {
     return null;
   }
-  if (url.protocol !== "https:" || url.port !== "" || url.username !== "" || url.hash !== "") return null;
+  if (url.protocol !== "https:" || url.port !== "" || url.username !== "" || url.password !== "" || url.hash !== "") return null;
   const host = url.hostname.toLowerCase();
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".internal") || host.endsWith(".local")) return null;
   if (/^[\d.]+$/.test(host) || host.includes(":") || host.startsWith("[")) return null;
+  if (!host.includes(".") || !/^[a-z0-9.-]+$/.test(host)) return null;
   if (!anyPath && (url.pathname === "/" || url.pathname === "")) return null;
   return url;
 }
@@ -234,7 +239,9 @@ async function authorize(c: Ctx): Promise<Response> {
   const requestId = uuidv7();
   const policy = policyOf(c.env);
   if (policy === null) return htmlResponse(requestId, oauthErrorPage("j-chain.net is not configured."), 503);
+  if (!(await oauthAdmission(c.env, c.req.raw))) return oauthError("temporarily_unavailable", "Too many authorization requests. Try later.", 429);
   const q = (name: string) => c.req.query(name) ?? null;
+  if ((q("state")?.length ?? 0) > 1024) return oauthError("invalid_request", "State is too long.");
   const clientId = q("client_id");
   const redirectUri = q("redirect_uri");
   const client = clientId === null ? null : await resolveClient(c.env, clientId);
@@ -258,10 +265,11 @@ async function authorize(c: Ctx): Promise<Response> {
   if (scope !== null && scope.split(" ").some((item) => item !== "" && item !== SCOPE)) return fail("invalid_scope", "The only scope is agent.");
   const id = uuidv7();
   const now = Date.now();
-  await c.env.DB.prepare(
+  const inserted = await c.env.DB.prepare(
     `INSERT INTO oauth_requests (id, client_id, redirect_uri, code_challenge, state, scope, status, expires_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
-  ).bind(id, client.clientId, redirectUri, challenge, state, SCOPE, utcSeconds(new Date(now + REQUEST_MS)), utcSeconds(new Date(now))).run();
+     SELECT ?, ?, ?, ?, ?, ?, 'pending', ?, ? WHERE (SELECT COUNT(*) FROM oauth_requests WHERE status='pending' AND expires_at > ?) < 1000`,
+  ).bind(id, client.clientId, redirectUri, challenge, state, SCOPE, utcSeconds(new Date(now + REQUEST_MS)), utcSeconds(new Date(now)), utcSeconds(new Date(now))).run();
+  if (Number(inserted.meta.changes ?? 0) !== 1) return oauthError("temporarily_unavailable", "Authorization capacity reached. Try later.", 429);
   return new Response(null, { status: 302, headers: { location: `/oauth/authorize/${id}`, "cache-control": "no-store" } });
 }
 
@@ -397,9 +405,12 @@ async function token(c: Ctx): Promise<Response> {
 async function tokenParams(request: Request): Promise<URLSearchParams | null> {
   const type = request.headers.get("content-type") ?? "";
   try {
-    if (type.includes("application/x-www-form-urlencoded")) return new URLSearchParams(await request.text());
+    const bytes = await readBoundedBody(request);
+    if (bytes === null) return null;
+    const text = new TextDecoder().decode(bytes);
+    if (type.includes("application/x-www-form-urlencoded")) return new URLSearchParams(text);
     if (type.includes("application/json")) {
-      const body = await request.json() as Record<string, unknown>;
+      const body = JSON.parse(text) as Record<string, unknown>;
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(body)) if (typeof value === "string") params.set(key, value);
       return params;
@@ -523,3 +534,4 @@ export async function resolveAccessToken(db: D1Database, token: string): Promise
   if (row === null) return null;
   return { grantId: row.grant_id, operatorId: row.operator_id, agentId: row.agent_id, harnessName: row.harness_name };
 }
+
