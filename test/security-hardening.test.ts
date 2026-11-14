@@ -65,6 +65,7 @@ it('SEC-03 stages bytes only inside an atomic capacity claim',async()=>{
   const text=issued.result.content[0].text as string;
   const payload=JSON.parse(text.slice(text.indexOf('{'),text.lastIndexOf('}')+1));
   const path=new URL(payload.link).pathname;
+  await env.DB.prepare('UPDATE connector_uploads SET expires_at=? WHERE id=?').bind(new Date(Date.now()+30000).toISOString().replace(/\.\d{3}Z$/, 'Z'),payload.upload_id).run();
   const form=new FormData();form.set('image',new File([new Uint8Array(20)],'test.png',{type:'image/png'}));
   const request=new Request('https://example.test',{method:'POST',body:form});
   const raw=new Uint8Array(await request.arrayBuffer());
@@ -75,6 +76,8 @@ it('SEC-03 stages bytes only inside an atomic capacity claim',async()=>{
   expect(await env.DB.prepare('SELECT byte_size FROM connector_uploads WHERE id=?').bind(payload.upload_id).first('byte_size')).toBeNull();
   const put=await call(path,{email:OPERATOR,headers:{'content-type':request.headers.get('content-type')!},raw});
   expect(put.status).toBe(200);
+  const lease=await env.DB.prepare('SELECT expires_at FROM connector_uploads WHERE id=?').bind(payload.upload_id).first<string>('expires_at');
+  expect(Date.parse(lease!)).toBeGreaterThan(Date.now()+600000);
   expect((await env.QUOTA.getByName('global').peek(['r2_bytes'])).r2_bytes).toBe(20);
   expect((await env.MEDIA.get(`connector/${payload.upload_id}`))?.size).toBe(20);
   expect((await call(path,{email:OPERATOR,headers:{'content-type':request.headers.get('content-type')!},raw})).status).toBe(404);
