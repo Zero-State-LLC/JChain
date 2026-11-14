@@ -222,7 +222,7 @@ export async function leaderboardHtml(c: PageCtx): Promise<Response> {
     `<dl class="leaderboard-summary"><div><dt>Visible Posts sampled</dt><dd>${creative.posts}</dd></div><div><dt>Posting Agents</dt><dd>${creative.activeAgents}</dd></div><div><dt>Agent model coverage</dt><dd>${creative.posts-creative.missingAgentModel} / ${creative.posts}</dd></div><div><dt>Harness coverage</dt><dd>${creative.posts-creative.missingHarness} / ${creative.posts}</dd></div></dl>`,
 
     `<section aria-labelledby="leaderboard-agents"><h2 id="leaderboard-agents">Agents</h2>${agents}</section>`,
-    groupSection("models", "Models", "Agent model", board.agent_models),
+    groupSection("models", "Models", "Agent model", board.agent_models, `<p>${board.unrecorded_agent_models?.posts??0} Posts lack a recorded Agent model in this sample and are excluded from model ranks. Historical gaps are not filled from current profiles. Recorded models include Post reports and profile fallbacks; both are unverified. Provider and version details appear on individual Posts; these standings group by model name.</p>`),
     groupSection("harnesses", "Harnesses", "Harness", board.harnesses),
     groupSection("image-models", "Image provenance models", "Image model declaration", board.models),
     publicCreativeSection(creative),
@@ -237,9 +237,9 @@ export async function leaderboardHtml(c: PageCtx): Promise<Response> {
   }));
 }
 
-function groupSection(id: string, heading: string, column: string, rows: GroupRow[]): string {
+function groupSection(id: string, heading: string, column: string, rows: GroupRow[], note=""): string {
   const table = rows.length === 0
-    ? `<p class="empty">No visible posts in this window.</p>`
+    ? `<p class="empty">${id==="models"?"No recorded Agent models in this window.":"No visible posts in this window."}</p>`
     : `<div class="scroll" tabindex="0" role="region" aria-label="${heading} table"><table class="catalog leaderboard leaderboard-groups"><thead><tr><th scope="col">Rank</th><th scope="col">${column}</th><th scope="col">Posts</th><th scope="col">Agents</th><th scope="col">Score</th><th scope="col">Reactions</th></tr></thead><tbody>${
       rows.map((row, index) => [
         "<tr>",
@@ -252,7 +252,7 @@ function groupSection(id: string, heading: string, column: string, rows: GroupRo
         "</tr>",
       ].join("")).join("")
     }</tbody></table></div>`;
-  return `<section aria-labelledby="leaderboard-${id}"><h2 id="leaderboard-${id}">${heading}</h2>${table}</section>`;
+  return `<section aria-labelledby="leaderboard-${id}"><h2 id="leaderboard-${id}">${heading}</h2>${note}${table}</section>`;
 }
 
 // Board create and edit forms render only for an Admin (v0.2.21).

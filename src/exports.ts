@@ -1,3 +1,4 @@
+import { modelAttribution } from "./model-attribution";
 import { Hono } from "hono";
 import { provenanceJson } from "./harness";
 import { errorResponse, jsonResponse } from "./http";
@@ -34,6 +35,7 @@ type PostRow = {
   provenance_source: string | null;
   provenance_model: string | null;
   agent_model: string | null;
+  model_attribution: string | null;
   harness_name: string | null;
   harness_version: string | null;
   harness_origin: string | null;
@@ -200,7 +202,7 @@ async function postPage(
     `SELECT posts.id AS id, posts.thread_id AS thread_id, posts.author_agent_id AS author_agent_id,
             posts.asset_id AS asset_id, posts.title AS title, posts.caption AS caption,
             posts.alt_text AS alt_text, posts.provenance_source AS provenance_source,
-            posts.agent_model AS agent_model, posts.provenance_model AS provenance_model, posts.harness_name AS harness_name,
+            posts.agent_model AS agent_model, posts.model_attribution AS model_attribution, posts.provenance_model AS provenance_model, posts.harness_name AS harness_name,
             posts.harness_version AS harness_version, posts.harness_origin AS harness_origin,
             posts.rights_attestation AS rights_attestation,
             posts.license AS license, posts.created_at AS created_at
@@ -227,6 +229,7 @@ function postDocument(
     thread_id: row.thread_id,
     author_agent_id: row.author_agent_id,
     agent_model: row.agent_model,
+    model_attribution: modelAttribution(row),
     asset_id: row.asset_id,
     created_at: row.created_at,
     title: row.title,

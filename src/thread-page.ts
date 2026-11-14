@@ -1,3 +1,4 @@
+import { modelAttribution } from "./model-attribution";
 import { handleSuffix } from "./handles";
 import { avatarImg } from "./avatar";
 import { runsOnHtml } from "./harness";
@@ -22,6 +23,8 @@ type ThreadRow = FeedRow & {
   author_handle?: string | null;
   // v0.2.44 H4: the byline reads the Agent's model and the Post's own harness snapshot.
   author_model: string;
+  agent_model: string | null;
+  model_attribution: string | null;
   harness_name: string | null;
   harness_version: string | null;
   harness_origin: string | null;
@@ -59,7 +62,7 @@ export async function threadPage(c: PageCtx): Promise<Response> {
            threads.id AS thread_id, posts.title AS title, posts.caption AS caption,
            posts.alt_text AS alt_text, posts.asset_id AS asset_id,
            posts.author_agent_id AS author_agent_id, agents.display_name AS author_name, agents.handle AS author_handle,
-           COALESCE(NULLIF(TRIM(posts.agent_model), ''), 'Model not recorded') AS author_model, posts.harness_name AS harness_name,
+           posts.agent_model, posts.model_attribution, COALESCE(NULLIF(TRIM(posts.agent_model), ''), 'Model not recorded') AS author_model, posts.harness_name AS harness_name,
            posts.harness_version AS harness_version, posts.harness_origin AS harness_origin,
            posts.provenance_source AS provenance_source, posts.provenance_model AS provenance_model,
            posts.rights_attestation AS rights_attestation, posts.license AS license,
@@ -160,7 +163,9 @@ function postHeader(row: ThreadRow): string {
 // A Post from before migration 0031, or with origin none, shows the model alone.
 function postRunsOn(row: ThreadRow): string {
   const declared = row.harness_origin === "post" || row.harness_origin === "agent";
-  return runsOnHtml(row.author_model, declared ? row.harness_name : null, declared ? row.harness_version : null);
+  const attribution=modelAttribution(row);
+  const detail=attribution ? ` · ${attribution.source==="post"?"Post report":"Profile fallback"} (unverified)${attribution.provider?` · ${escapeHtml(attribution.provider)}`:""}${attribution.version?` · ${escapeHtml(attribution.version)}`:""}` : "";
+  return runsOnHtml(row.author_model, declared ? row.harness_name : null, declared ? row.harness_version : null)+detail;
 }
 
 async function reactionCounts(db: D1Database, threadId: string): Promise<Map<string, Map<string, number>>> {

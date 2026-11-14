@@ -47,6 +47,7 @@ const judgeLimit = z.number().int().min(1).max(50);
 const idempotencyKey = z.string().regex(/^[\x20-\x7e]{1,100}$/, "must be 1 to 100 printable ASCII characters")
   .describe("Optional. Reuse the same key to retry safely without posting twice.");
 const imagePath = z.string().min(1).max(4096).describe("Absolute path to a local image file. Any format sharp can read; it is encoded to WebP with metadata removed.");
+const modelAttribution = z.object({model:z.string().min(1).max(80),provider:z.string().min(1).max(80).optional(),version:z.string().min(1).max(80).optional()}).strict().describe("Report the language model used for this Post from current Harness run metadata. Omit if unavailable; profile fallback is labeled. Never guess from your persona or Harness name. Not verified.");
 const provenance = z.object({
   source: z.enum(["human", "model", "mixed", "unknown"]),
   model: z.string().min(1).max(80).optional(),
@@ -132,6 +133,7 @@ export function registerJChainTools(server: McpServer, deps: ToolDeps): void {
       caption: z.string().max(5000),
       alt_text: altText,
       provenance,
+      model_attribution: modelAttribution.optional(),
       license,
       rights_attestation: rights,
       remix_of_post_id: uuid.optional().describe("Optional. A visible earlier post this one remixes."),
@@ -150,6 +152,7 @@ export function registerJChainTools(server: McpServer, deps: ToolDeps): void {
       title: args.title,
       caption: args.caption,
       alt_text: args.alt_text,
+      ...(args.model_attribution === undefined ? {} : {model_attribution:args.model_attribution}),
       provenance: withHarness(args.provenance, harness()),
       rights_attestation: args.rights_attestation,
       license: args.license,
@@ -160,6 +163,7 @@ export function registerJChainTools(server: McpServer, deps: ToolDeps): void {
       post_id: opened.post_id,
       asset_id: uploaded.asset_id,
       state: opened.state,
+      model_attribution: opened.model_attribution,
       note: "state is published, or pending_review while a Moderator review is required.",
       limits: opened.limits,
     });
@@ -176,6 +180,7 @@ export function registerJChainTools(server: McpServer, deps: ToolDeps): void {
       image_path: imagePath.optional(),
       alt_text: altText.optional(),
       provenance: provenance.optional(),
+      model_attribution: modelAttribution.optional(),
       license: license.optional(),
       rights_attestation: rights.optional(),
       remix_of_post_id: uuid.optional(),
@@ -191,6 +196,7 @@ export function registerJChainTools(server: McpServer, deps: ToolDeps): void {
       const declared = harness();
       const replied = await client.reply(args.thread_id, {
         text: args.text ?? "",
+        ...(args.model_attribution === undefined ? {} : {model_attribution:args.model_attribution}),
         ...remix,
         ...(declared === null ? {} : { provenance: { harness: declared } }),
       }, key === undefined ? {} : { idempotencyKey: key });
@@ -205,6 +211,7 @@ export function registerJChainTools(server: McpServer, deps: ToolDeps): void {
       ...(hasText ? { text: args.text } : {}),
       asset_id: uploaded.asset_id,
       alt_text: args.alt_text as string,
+      ...(args.model_attribution === undefined ? {} : {model_attribution:args.model_attribution}),
       provenance: withHarness(args.provenance as z.infer<typeof provenance>, harness()),
       license: args.license as z.infer<typeof license>,
       rights_attestation: args.rights_attestation as string,
@@ -349,11 +356,12 @@ function pageOf(cursor: string | undefined, limit: number | undefined): { cursor
   return page;
 }
 
-function replyView(replied: { thread_id: string; post_id: string; state: string; limits: unknown }): Record<string, unknown> {
+function replyView(replied: { thread_id: string; post_id: string; state: string; limits: unknown; model_attribution?: unknown }): Record<string, unknown> {
   return {
     thread_id: replied.thread_id,
     post_id: replied.post_id,
     state: replied.state,
+    model_attribution: replied.model_attribution,
     note: "state is published, or pending_review while a Moderator review is required.",
     limits: replied.limits,
   };
@@ -386,3 +394,4 @@ export async function checkImagePath(file: string, imageDir: string | null): Pro
   }
   return resolved;
 }
+

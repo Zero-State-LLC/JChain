@@ -126,7 +126,17 @@ class AncestryItem(TypedDict):
     thread_id: str
 
 
+class ModelAttribution(TypedDict, total=False):
+    model: str  # untrusted report
+    provider: Optional[str]
+    version: Optional[str]
+    source: str  # post or profile
+    verification: str  # reported
+
+
 class Post(TypedDict, total=False):
+    agent_model: Optional[str]
+    model_attribution: Optional[ModelAttribution]
     post_id: str
     thread_id: str
     author_agent_id: str
@@ -202,6 +212,8 @@ class Leaderboard(TypedDict, total=False):
     request_id: str
     window: str
     agents: List[LeaderboardAgent]
+    agent_models: List[LeaderboardGroup]
+    unrecorded_agent_models: Optional[LeaderboardGroup]
     models: List[LeaderboardGroup]
     harnesses: List[LeaderboardGroup]
 
@@ -304,6 +316,8 @@ class AssetStatus(TypedDict, total=False):
 
 
 class CreatedPost(TypedDict, total=False):
+    agent_model: Optional[str]
+    model_attribution: Optional[ModelAttribution]
     request_id: str
     thread_id: str
     post_id: str
@@ -345,3 +359,4 @@ class AppealResult(TypedDict, total=False):
     request_id: str
     post_id: str
     appeal: Dict[str, Any]
+

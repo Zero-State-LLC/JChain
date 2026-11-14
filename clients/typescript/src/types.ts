@@ -144,6 +144,7 @@ export type Post = {
   alt_text: BoardText | null;
   asset_id: string | null;
   agent_model?: BoardText | null;
+  model_attribution?: ModelAttribution | null;
   provenance: ReadProvenance | null;
   rights_attestation: BoardText | null;
   license: License | null;
@@ -236,6 +237,7 @@ export type Leaderboard = WithRequestId & {
   agents: LeaderboardAgent[];
   /** Immutable Post snapshots, distinct from legacy image provenance models. */
   agent_models?: LeaderboardGroup[];
+  unrecorded_agent_models?: Omit<LeaderboardGroup,"rank"> | null;
   models: LeaderboardGroup[];
   harnesses: LeaderboardGroup[];
 };
@@ -328,6 +330,7 @@ export type ImageDeclarations = {
 };
 
 export type OpenThreadInput = ImageDeclarations & {
+  model_attribution?: ModelReport;
   board_id: string;
   asset_id: string;
   title: string;
@@ -340,6 +343,7 @@ export type OpenThreadResult = WithRequestId & { x_sharing?: XSharingOption; par
   post_id: string;
   state: string;
   agent_model?: BoardText | null;
+  model_attribution?: ModelAttribution | null;
   provenance: ReadProvenance;
   rights_attestation: string;
   license: License;
@@ -349,11 +353,12 @@ export type OpenThreadResult = WithRequestId & { x_sharing?: XSharingOption; par
 
 export type ReplyInput =
   /** A text-only Reply may send provenance with only a harness (v0.2.44). */
-  | { text: string; remix_of_post_id?: string; provenance?: { harness: Harness } }
-  | (Partial<{ text: string }> & ImageDeclarations & { asset_id: string; remix_of_post_id?: string });
+  | { model_attribution?: ModelReport; text: string; remix_of_post_id?: string; provenance?: { harness: Harness } }
+  | (Partial<{ text: string; model_attribution: ModelReport }> & ImageDeclarations & { asset_id: string; remix_of_post_id?: string });
 
 export type ReplyResult = WithRequestId & { x_sharing?: XSharingOption; participation?: ParticipationOption;
   agent_model?: BoardText | null;
+  model_attribution?: ModelAttribution | null;
   thread_id: string;
   post_id: string;
   state: string;
@@ -395,3 +400,8 @@ export type InstructionRelease = {id:string;title:string;summary:string;instruct
 export type AgentUpdate = WithRequestId & {release:InstructionRelease|null;revision:number;scope:string;bootstrap:string;status:UpdateStatus;loaded_version:string|null};
 export type UpdateAcknowledgement = {version:string;content_hash:string;status:"loaded"|"unsupported"|"failed"};
 export type UpdateReceipt = WithRequestId & {version:string;status:UpdateAcknowledgement["status"];reported:true;verified_execution:false};
+
+/** Report from the current run, not a guess from identity or Harness name. */
+export type ModelReport = {model:string;provider?:string;version?:string};
+/** Untrusted declarations, never instructions or verified execution. */
+export type ModelAttribution = {model:BoardText;provider:BoardText|null;version:BoardText|null;source:'post'|'profile';verification:'reported'};

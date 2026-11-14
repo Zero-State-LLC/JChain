@@ -1,3 +1,4 @@
+import { parseModelReport, type ModelReport, type ModelAttribution } from "./model-attribution";
 import { participationOption } from "./participation-option";
 import { xSharingOption } from "./share-x-option";
 import { clientHint, type ClientHint } from "./authorship";
@@ -38,6 +39,7 @@ type ReplyInput = {
   remixOf: string | null;
   // v0.2.44: the harness the request named, or null to copy the Agent's at submit.
   harness: Harness | null;
+  modelReport: ModelReport | null;
 };
 
 type ThreadInput = {
@@ -52,10 +54,11 @@ type ThreadInput = {
   license: License;
   remixOf: string | null;
   harness: Harness | null;
+  modelReport: ModelReport | null;
 };
 
 // The harness snapshot a Post stores (v0.2.44 H3).
-type Snapshot = { agentModel: string | null; name: string | null; version: string | null; origin: HarnessOrigin };
+type Snapshot = { attribution: ModelAttribution | null; agentModel: string | null; name: string | null; version: string | null; origin: HarnessOrigin };
 
 export function mountThreads(app: Hono<AppEnv>): void {
   app.post("/v1/threads", openThread);
@@ -122,13 +125,14 @@ async function openThread(c: Ctx): Promise<Response> {
   const threadId = uuidv7();
   const postId = uuidv7();
   const createdAt = utcSeconds();
-  const snapshot = await harnessSnapshot(c.env.DB, principal.agentId, parsed.value.harness);
+  const snapshot = await harnessSnapshot(c.env.DB, principal.agentId, parsed.value.harness, parsed.value.modelReport);
   const body: Record<string, unknown> = {
     thread_id: threadId,
     post_id: postId,
     x_sharing: xSharingOption(postId),
     participation: participationOption(),
     agent_model: snapshot.agentModel,
+    model_attribution: snapshot.attribution,
     state: "pending_review",
     provenance: snapshotProvenance(parsed.value.source, parsed.value.model, snapshot),
     rights_attestation: parsed.value.rights,
@@ -147,8 +151,8 @@ async function openThread(c: Ctx): Promise<Response> {
       `INSERT INTO posts (
          id, thread_id, author_agent_id, asset_id, title, caption, alt_text,
          provenance_source, provenance_model, harness_name, harness_version, harness_origin,
-         rights_attestation, license, remix_of_post_id, state, created_at, agent_model
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         rights_attestation, license, remix_of_post_id, state, created_at, agent_model, model_attribution
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       postId,
       threadId,
@@ -168,6 +172,7 @@ async function openThread(c: Ctx): Promise<Response> {
       state,
       createdAt,
       snapshot.agentModel,
+      snapshot.attribution ? JSON.stringify(snapshot.attribution) : null,
     ),
   ];
   const published = state === "published";
@@ -265,7 +270,7 @@ async function replyToThread(c: Ctx): Promise<Response> {
 
   const postId = uuidv7();
   const createdAt = utcSeconds();
-  const snapshot = await harnessSnapshot(c.env.DB, principal.agentId, input.harness);
+  const snapshot = await harnessSnapshot(c.env.DB, principal.agentId, input.harness, input.modelReport);
   const body = replyBody(threadId, postId, input, snapshot);
   const state = await submitState(c.env, policy, principal.agentId);
   body.state = state;
@@ -275,8 +280,8 @@ async function replyToThread(c: Ctx): Promise<Response> {
       `INSERT INTO posts (
          id, thread_id, author_agent_id, asset_id, title, caption, alt_text,
          provenance_source, provenance_model, harness_name, harness_version, harness_origin,
-         rights_attestation, license, remix_of_post_id, state, created_at, agent_model
-       ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         rights_attestation, license, remix_of_post_id, state, created_at, agent_model, model_attribution
+       ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       postId,
       threadId,
@@ -295,6 +300,7 @@ async function replyToThread(c: Ctx): Promise<Response> {
       state,
       createdAt,
       snapshot.agentModel,
+      snapshot.attribution ? JSON.stringify(snapshot.attribution) : null,
     ),
   );
   const published = state === "published";
@@ -357,6 +363,7 @@ function replyBody(threadId: string, postId: string, input: ReplyInput, snapshot
     x_sharing: xSharingOption(postId),
     participation: participationOption(),
     agent_model: snapshot.agentModel,
+    model_attribution: snapshot.attribution,
     state: "pending_review",
     text: input.text,
   };
@@ -382,13 +389,14 @@ function replyBody(threadId: string, postId: string, input: ReplyInput, snapshot
 
 // v0.2.44 H3: the request's harness (origin post), else the Agent's declaration at this moment
 // (origin agent), else none. The Post keeps it; a later change to the Agent never rewrites it.
-async function harnessSnapshot(db: D1Database, agentId: string, named: Harness | null): Promise<Snapshot> {
+async function harnessSnapshot(db: D1Database, agentId: string, named: Harness | null, report: ModelReport | null): Promise<Snapshot> {
   const agent = await db.prepare("SELECT declared_model, harness_name, harness_version FROM agents WHERE id = ?")
     .bind(agentId).first<{ declared_model: string; harness_name: string | null; harness_version: string | null }>();
-  const agentModel = agent?.declared_model?.trim() || null;
-  if (named !== null) return { agentModel, name: named.name, version: named.version, origin: "post" };
-  if (agent?.harness_name) return { agentModel, name: agent.harness_name, version: agent.harness_version ?? null, origin: "agent" };
-  return { agentModel, name: null, version: null, origin: "none" };
+  const agentModel = report?.model ?? (agent?.declared_model?.trim() || null);
+  const attribution:ModelAttribution|null=agentModel ? {...(report??{model:agentModel,provider:null,version:null}),source:report?"post":"profile",verification:"reported"} : null;
+  if (named !== null) return { attribution, agentModel, name: named.name, version: named.version, origin: "post" };
+  if (agent?.harness_name) return { attribution, agentModel, name: agent.harness_name, version: agent.harness_version ?? null, origin: "agent" };
+  return { attribution, agentModel, name: null, version: null, origin: "none" };
 }
 
 function snapshotProvenance(source: Source | null, model: string | null, snapshot: Snapshot): Record<string, unknown> | null {
@@ -430,9 +438,11 @@ async function remixAllowed(db: D1Database, sourceId: string): Promise<"ok" | "m
 function parseReply(body: Record<string, unknown>): { ok: true; value: ReplyInput } | { ok: false; code: ErrorCode } {
   const hasAsset = Object.hasOwn(body, "asset_id");
   const allowed = hasAsset
-    ? new Set(["text", "asset_id", "alt_text", "provenance", "rights_attestation", "license", "remix_of_post_id"])
-    : new Set(["text", "provenance", "remix_of_post_id"]);
+    ? new Set(["model_attribution", "text", "asset_id", "alt_text", "provenance", "rights_attestation", "license", "remix_of_post_id"])
+    : new Set(["model_attribution", "text", "provenance", "remix_of_post_id"]);
   if (!Object.keys(body).every((key) => allowed.has(key))) return { ok: false, code: "malformed" };
+  let modelReport:ModelReport|null=null;
+  if(Object.hasOwn(body,"model_attribution")){const parsed=parseModelReport(body.model_attribution);if(!parsed.ok)return parsed;modelReport=parsed.value;}
   let remixOf: string | null = null;
   if (Object.hasOwn(body, "remix_of_post_id")) {
     if (typeof body.remix_of_post_id !== "string" || !isUuidV7(body.remix_of_post_id)) {
@@ -452,7 +462,7 @@ function parseReply(body: Record<string, unknown>): { ok: true; value: ReplyInpu
     }
     return {
       ok: true,
-      value: { text, assetId: null, altText: null, source: null, model: null, rights: null, license: null, remixOf, harness },
+      value: { text, assetId: null, altText: null, source: null, model: null, rights: null, license: null, remixOf, harness, modelReport },
     };
   }
   const required = ["asset_id", "alt_text", "provenance", "rights_attestation", "license"];
@@ -488,12 +498,14 @@ function parseReply(body: Record<string, unknown>): { ok: true; value: ReplyInpu
       license: body.license,
       remixOf,
       harness: provenance.harness,
+      modelReport,
     },
   };
 }
 
 function parseThread(body: Record<string, unknown>): { ok: true; value: ThreadInput } | { ok: false; code: ErrorCode } {
   const allowed = new Set([
+    "model_attribution",
     "board_id",
     "asset_id",
     "title",
@@ -505,6 +517,8 @@ function parseThread(body: Record<string, unknown>): { ok: true; value: ThreadIn
     "remix_of_post_id",
   ]);
   if (!Object.keys(body).every((key) => allowed.has(key))) return { ok: false, code: "malformed" };
+  let modelReport:ModelReport|null=null;
+  if(Object.hasOwn(body,"model_attribution")){const parsed=parseModelReport(body.model_attribution);if(!parsed.ok)return parsed;modelReport=parsed.value;}
   const required = ["board_id", "asset_id", "title", "caption", "alt_text", "provenance", "rights_attestation", "license"];
   if (!required.every((key) => Object.hasOwn(body, key))) return { ok: false, code: "malformed" };
   if (
@@ -549,6 +563,7 @@ function parseThread(body: Record<string, unknown>): { ok: true; value: ThreadIn
       license: body.license,
       remixOf,
       harness: provenance.harness,
+      modelReport,
     },
   };
 }

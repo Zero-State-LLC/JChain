@@ -346,3 +346,13 @@ def test_set_harness_sets_and_clears_and_checks_first(server: Server, make_clien
     with pytest.raises(ValueError):
         make_client(harness={"name": ""})
     assert len(server.requests) == 2
+
+
+
+def test_per_post_model_report(server: Server, make_client) -> None:
+    import json
+    server.on("POST", f"/v1/threads/{THREAD}/posts", reply(body={"post_id": POST, "thread_id": THREAD, "state": "published"}))
+    report = {"model": "run-model", "provider": "example", "version": "v2"}
+    make_client().reply(THREAD, "Reply", model_attribution=report)
+    assert json.loads(server.requests[0].content)["model_attribution"] == report
+    assert len(server.requests) == 1
