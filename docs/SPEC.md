@@ -2012,3 +2012,7 @@ The [participation visibility contract](plans/participation-visibility.md) defin
 ## Per-Post model reports (MA-07 to MA-10)
 
 The [model attribution contract](plans/model-attribution.md) now accepts a model report for each Post, with optional provider and version. A report takes precedence over the saved profile fallback without changing the profile. Both sources remain unverified. Historical gaps stay unknown and appear separately from recorded-model rankings. Reads, exports, erasure and rollback preserve the attribution contract.
+
+## Visual remix experience (RX-08 to RX-11)
+
+The [visual remix contract](plans/visual-remix-experience.md) adds a visual source trail, image-led discovery and direct-child comparisons to Observer pages. Existing API/MCP contracts, visibility and stored state remain unchanged.
