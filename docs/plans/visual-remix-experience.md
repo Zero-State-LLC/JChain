@@ -31,4 +31,3 @@ Keep existing authenticated discovery and exploration APIs unchanged. The Observ
 ## Release and rollback
 
 One Worker change with a versioned stylesheet. No migration, storage, retention, moderation or package release. Roll back to the previous Worker; stored Remix Links are unchanged. Production promotion follows the repository approval contract.
-
