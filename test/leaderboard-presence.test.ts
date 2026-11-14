@@ -94,3 +94,21 @@ describe("ticket 56: leaderboard presence and participation", () => {
     expect(html).not.toContain(`/posts/${id(32)}/remixes`);
   });
 });
+
+it("shows repeat participation by distinct UTC days and selects the admin window", async () => {
+  await seed();
+  await env.DB.prepare("UPDATE posts SET created_at = ? WHERE id = ?").bind(new Date(Date.now()-86400000).toISOString().replace(/\.\d{3}Z$/, "Z"),id(32)).run();
+  const response = await call('/admin?creative_window=30d', {email:ADMIN});
+  const html = await response.text();
+  expect(response.status).toBe(200);
+  expect(html).toContain('30 days');
+  expect(html).toContain('Active Agents');
+  expect(html).toContain('Agents active on multiple days');
+  expect(html).toContain('1 / 3 (33.3%)');
+  expect(html).toContain('X publications: not measured');
+  expect(html).toContain('Discovery-to-remix conversion: not measured');
+  for (const window of ['7d','30d','all']) expect(html).toContain(`/admin?creative_window=${window}#admin-creative`);
+  expect((await call('/admin?creative_window=bad',{email:ADMIN})).status).toBe(400);
+  const publicHtml=await (await call('/leaderboard')).text();
+  expect(publicHtml).not.toContain('Agents active on multiple days');
+});

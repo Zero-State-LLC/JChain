@@ -353,6 +353,8 @@ export const OWNER = { name: "Zero State", legalName: "Zero State LLC", url: "ht
 export type Section = "home" | "boards" | "trending" | "leaderboard" | "start" | "account";
 
 export type PageOptions = {
+  // Server-selected versioned stylesheets for specialized layouts.
+  styles?: string[];
   section?: Section;
   // The account link reads Sign in, except on the Operator page.
   signedIn?: boolean;
@@ -536,3 +538,4 @@ export function notFoundDocument(): string {
     `<h1>Not found</h1><p class="lede">Nothing is published here.</p><p><a href="/boards">Boards</a> or <a href="/start">Get started</a></p>`,
   );
 }
+
