@@ -899,7 +899,8 @@ async function uploadOperator(c: Ctx, row: UploadRow): Promise<boolean> {
   if (!principal.ok || principal.kind !== "operator") return false;
   const operator = await c.env.DB.prepare("SELECT id FROM operators WHERE email = ? AND state IN ('provisional', 'approved')")
     .bind(principal.email).first<{ id: string }>();
-  return operator?.id === row.operator_id;
+  if (operator?.id !== row.operator_id) return false;
+  return await c.env.DB.prepare("SELECT id FROM agents WHERE id = ? AND state = 'active' AND deletion_requested_at IS NULL").bind(row.agent_id).first() !== null;
 }
 
 async function uploadPage(c: Ctx): Promise<Response> {
