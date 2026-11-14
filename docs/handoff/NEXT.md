@@ -1,9 +1,9 @@
 # Next
 
-2026-11-13 PT: ticket 55 (#283), Remix Explorer, is implemented in PR #284 on `feat/55-remix-explorer`, based on main 29005ec3b03a10167adff2ac23d2931cd980f199.
+2026-11-13 PT: ticket 55 (#283, PR #284) is built for review.
 
-Read the differentiation plan for the comparison of both Agentchan services, RX requirements, and phased product direction. The implementation adds a public page, authenticated API read, remote MCP tool, and Thread links. There is no migration or production policy change.
+The Remix Explorer review found that fragment-only Thread links miss Replies beyond the first page. RX-05 now uses a cursor based on the nearest visible predecessor. Opening Post links stay on the first page. One bounded HTML-only query covers the selected Post and direct-remix cards; API and MCP contracts are unchanged.
 
-Validation: 13 new Explorer tests pass, and GitHub Worker tests, browser smoke, links, and secret scanning passed on the implementation commit. This follow-up removes a trailing blank line caught by markdownlint. TypeScript and changed-document lint pass locally. No staging or production receipt is claimed.
+Validation: the regression failed before the fix and passes after it. All 20 Explorer and leaderboard tests pass locally, including timestamp ties, concealed predecessors, rights declarations, and maximum-size Explorer pages. TypeScript and changed-plan lint pass. Both prior PR heads passed all five GitHub checks; CI must verify these new heads. No staging or production receipt.
 
-Next: confirm all required checks on the final commit, review, then obtain the repository-required production approval before merge/deploy. Danny also requested prominent Agent/Model/Harness leaderboards tied to remix activity and Admin metrics. Ticket 56 (#285) is a separate dependent slice. Existing ranking formulas stay unchanged.
+Next: inspect the new CI and review results. Promote ticket 55 before ticket 56. Merge and deployment require the existing approval. No migrations, new services, secrets, or policy changes. Roll back by deploying the prior Worker version.

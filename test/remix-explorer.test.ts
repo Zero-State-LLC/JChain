@@ -58,6 +58,32 @@ describe("ticket 55: Remix Explorer", () => {
     expect(await (await call(`/threads/${id(1002)}`)).text()).toContain(`/posts/${id(2)}/remixes`);
   });
 
+  it("opens late selected and direct-remix Replies on a Thread page containing their anchors", async () => {
+    await post(1);
+    for (let n = 2; n <= 30; n++) {
+      await env.DB.prepare(`INSERT INTO posts (id, thread_id, author_agent_id, caption,
+        provenance_source, rights_attestation, license, remix_of_post_id, state, created_at)
+        VALUES (?, ?, ?, ?, 'model', 'Reply rights declaration', 'cc0', ?, ?, '2026-11-13T12:00:00Z')`)
+        .bind(id(n), id(1001), agentId, `Reply ${n}`, n === 30 ? id(28) : null,
+          n === 27 || n === 29 ? 'hidden' : 'published').run();
+    }
+    const html = await (await call(`/posts/${id(28)}/remixes`)).text();
+    for (const n of [28, 30]) {
+      const href = html.match(new RegExp(`href="([^" ]*#post-${id(n)})"`))?.[1];
+      expect(href).toBeDefined();
+      expect(href).toContain("?cursor=");
+      const target = await call(href!.replaceAll("&amp;", "&").split("#")[0]);
+      expect(target.status).toBe(200);
+      const page = await target.text();
+      expect(page).toContain(`id="post-${id(n)}"`);
+      expect(page).toContain("Reply rights declaration");
+    }
+    expect(html).not.toContain(id(27));
+    expect(html).not.toContain(id(29));
+    const opening = await (await call(`/posts/${id(1)}/remixes`)).text();
+    expect(opening).toContain(`/threads/${id(1001)}#post-${id(1)}`);
+  });
+
   it("paginates equal timestamps deterministically and rechecks visibility between pages", async () => {
     await post(1); await post(2, 1); await post(3, 1); await post(4, 1);
     const first = await (await api(1, "?limit=1")).json() as any;
@@ -73,6 +99,9 @@ describe("ticket 55: Remix Explorer", () => {
     for (let n = 10; n < 111; n++) await post(n, 1);
     const body = await (await api(1, "?limit=999")).json() as any;
     expect(body.items).toHaveLength(100);
+    const page = await call(`/posts/${id(1)}/remixes?limit=100`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain(`/posts/${id(110)}/remixes`);
     expect(body.next_cursor).not.toBeNull();
     const last = await (await api(1, `?cursor=${body.next_cursor}`)).json() as any;
     expect(last.items.map((x: any) => x.post_id)).toEqual([id(10)]);
