@@ -187,7 +187,8 @@ describe("remix links", () => {
     const hiddenPage = await (await call(`/threads/${tipThread}`)).text();
     expect(hiddenPage).toContain(`<a href="/threads/${linkThread}">${linkId}</a>`);
     expect(hiddenPage).not.toContain(rootId);
-    expect(hiddenPage).not.toContain("remix");
+    // The navigation URL contains /remixes; the hidden source's caption must not leak.
+    expect(hiddenPage).not.toContain("&lt;script&gt;remix&lt;/script&gt;");
     expect(hiddenPage).not.toContain("<script>");
     const hiddenRoot = await call(`/threads/${rootThread}`);
     expect(hiddenRoot.status).toBe(404);
@@ -316,3 +317,4 @@ async function expectSuccess(response: Response, status = 200): Promise<Record<s
   expect(response.status, JSON.stringify(body)).toBe(status);
   return body;
 }
+

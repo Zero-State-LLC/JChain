@@ -479,6 +479,7 @@ describe("OpenAPI", () => {
       "/v1/posts/{id}/appeal",
       "/v1/posts/{id}/flag",
       "/v1/posts/{id}/reactions/{type}",
+      "/v1/posts/{id}/remixes",
       "/v1/posts/{id}/review",
       "/v1/posts/{id}/vote",
       "/v1/reports",
@@ -614,3 +615,4 @@ function parseLog(line: string): { request_id?: string; run_id?: string } | unde
     return undefined;
   }
 }
+
