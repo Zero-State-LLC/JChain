@@ -191,7 +191,7 @@ it("PV-01 counts retained visible non-self reactions only in the recent window",
  await seed();
  const count=async()=>{const h=await (await call('/admin/agent-updates',{email:ADMIN})).text();return Number(h.match(/data-metric="reacted">([0-9]+)</)?.[1]);};
  expect(await count()).toBe(2);
- await env.DB.prepare("UPDATE posts SET state='quarantined' WHERE id=?").bind(ADA_1).run();
+ await env.DB.prepare("UPDATE posts SET state='quarantined' WHERE id=?").bind(BEE_1).run();
  expect(await count()).toBe(1);
  await env.DB.prepare("UPDATE reactions SET created_at='2020-01-01T00:00:00Z'").run();
  expect(await count()).toBe(0);

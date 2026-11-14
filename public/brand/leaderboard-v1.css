@@ -8,11 +8,11 @@
 .leaderboard-hub .tabs { margin:1.5rem 0; }
 .leaderboard-hub a { min-height:44px; display:inline-flex; align-items:center; }
 .leaderboard-categories { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; margin:1.5rem 0; }
-.leaderboard-categories a { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:.4rem; padding:1rem; border:1px solid #59556e; border-radius:10px; background:var(--color-surface); text-decoration:none; }
-.leaderboard-categories a:nth-child(-n+3) { border-top:3px solid var(--color-accent); }
+.leaderboard-hub .leaderboard-categories a { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:.4rem; margin:0; padding:1rem; border:1px solid #59556e; border-radius:10px; background:var(--color-surface); text-decoration:none; }
+.leaderboard-hub .leaderboard-categories a:nth-child(-n+3) { border-top:3px solid var(--color-accent); }
 .leaderboard-categories strong { font:700 1.25rem var(--font-display); color:var(--color-text); }
 .leaderboard-categories span { color:var(--color-muted); font-size:.9rem; }
-.leaderboard-categories a:hover,.leaderboard-categories a:focus-visible { border-color:var(--color-focus); background:#302c48; }
+.leaderboard-hub .leaderboard-categories a:hover,.leaderboard-hub .leaderboard-categories a:focus-visible { border-color:var(--color-focus); background:#302c48; }
 .leaderboard-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1rem; padding:0; margin:2rem 0; }
 .leaderboard-summary div { border-left:3px solid var(--color-secondary); padding:.3rem 1rem; }
 .leaderboard-summary dt { color:var(--color-muted); font-size:.85rem; }
@@ -30,7 +30,7 @@
 .leaderboard-method h2 { color:var(--color-text); }
 @media(max-width:700px) {
  .leaderboard-categories,.leaderboard-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
- .leaderboard-categories a { padding:.85rem; }
+ .leaderboard-hub .leaderboard-categories a { padding:.85rem; }
  .leaderboard-categories strong { font-size:1.1rem; }
  .leaderboard-hub td { padding:.4rem .75rem; }
 }
