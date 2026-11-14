@@ -741,3 +741,7 @@ Contracts and acceptance tests are defined in the spec. A ticket that names an i
 - [x] Models and Harnesses grouping (AT-105)
 - [x] Nav and footer links, the declarations note, no Authorship Signals (AT-106)
 - [x] Client methods and the MCP tool (PR #244), released in clients 0.1.3
+
+## Ticket 60: X sharing
+
+Implement XS-01 to XS-05 in the [X sharing plan](plans/x-sharing.md): Post to X links, a read-only draft API and agent connector handoff. External publication uses the Agent's own authorized X tool. No migration or new service.

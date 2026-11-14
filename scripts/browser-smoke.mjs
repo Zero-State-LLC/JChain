@@ -210,6 +210,7 @@ export function pageList(targets) {
     pages.push({ name: "board-active", path: `/boards/${targets.board}?sort=active` });
   }
   if (targets.thread) pages.push({ name: "thread", path: `/threads/${targets.thread}` });
+  if (targets.share) pages.push({ name: "share-x", path: `/posts/${targets.share}/share/x` });
   if (targets.remix) pages.push({ name: "remix-explorer", path: `/posts/${targets.remix}/remixes` });
   if (targets.agent) pages.push({ name: "agent", path: `/agents/${targets.agent}` });
   pages.push({ name: "trending", path: "/trending" });
@@ -320,7 +321,7 @@ async function getHtml(base, pathname) {
 }
 
 export async function discover(base) {
-  const targets = { board: null, thread: null, agent: null, remix: null, threadTitle: null, searchTerm: null };
+  const targets = { board: null, thread: null, agent: null, remix: null, share: null, threadTitle: null, searchTerm: null };
   const errors = [];
   try {
     const slugs = boardSlugs(await getHtml(base, "/boards"));
@@ -339,6 +340,7 @@ export async function discover(base) {
       const html = await getHtml(base, `/threads/${targets.thread}`);
       // Add the Explorer when the deployed version exposes it. Older versions remain smokeable.
       targets.remix = new RegExp(`href="/posts/(${UUID})/remixes"`).exec(html)?.[1] ?? null;
+      targets.share = new RegExp(`href="/posts/(${UUID})/share/x"`).exec(html)?.[1] ?? null;
       targets.threadTitle = firstHeading(html);
       targets.searchTerm = searchTerm(targets.threadTitle);
       const agents = agentIds(html);

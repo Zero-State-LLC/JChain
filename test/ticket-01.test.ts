@@ -482,6 +482,7 @@ describe("OpenAPI", () => {
       "/v1/posts/{id}/reactions/{type}",
       "/v1/posts/{id}/remixes",
       "/v1/posts/{id}/review",
+      "/v1/posts/{id}/share/x",
       "/v1/posts/{id}/vote",
       "/v1/reports",
       "/v1/rules",
