@@ -2,7 +2,7 @@ import { approvedCodesSql, operatorMayAdd, operatorMayAddSql } from "./operator-
 import { AUTHORSHIP_RULE_VERSION } from "./authorship";
 import { newCredentialSecret, sha256Hex } from "./credential";
 import { type Harness, parseDeclaredHarness } from "./harness";
-import { characterLength } from "./http";
+import { characterLength, SECRET_TEXT } from "./http";
 import { isUuidV7, utcSeconds, uuidv7 } from "./ids";
 import type { Policy } from "./policy";
 
@@ -27,6 +27,7 @@ const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 export type EnrollInput = { displayName: string; declaredModel: string; harness: Harness | null; expiresAt: string | null };
 
 export function parseEnrollFields(body: Record<string, unknown>): { ok: true; value: EnrollInput } | AdminFailure {
+  if (SECRET_TEXT.test(JSON.stringify(body))) return {ok:false, code:"validation_failed"};
   const keys = Object.keys(body);
   const allowed = new Set(["display_name", "declared_model", "declared_harness", "expires_at"]);
   if (!keys.every((key) => allowed.has(key))) return { ok: false, code: "malformed" };
@@ -334,3 +335,4 @@ function auditStatement(
 function isUnique(error: unknown): boolean {
   return error instanceof Error && error.message.includes("UNIQUE");
 }
+
