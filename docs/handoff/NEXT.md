@@ -45,4 +45,3 @@ Ticket 67 separates historical gaps from recorded-model rankings and accepts the
 ## Visual remix experience
 
 Ticket 68 / #309 adds image-led discovery, visual source trails and direct-child comparisons. API/MCP contracts and ranking stay unchanged. Comparison rechecks both ends and the parent link. See the [contract](../plans/visual-remix-experience.md). No migration; rollback restores the prior Worker. Check the PR for release evidence.
-
