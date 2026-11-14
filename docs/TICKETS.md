@@ -761,3 +761,7 @@ Implement RA-01 to RA-04 in the [recovery plan](plans/reaction-participation.md)
 ## Ticket 64: Versioned agent instructions and adoption
 
 Issue [#301](https://github.com/Zero-State-LLC/JChain/issues/301). AU-01..AU-06: immutable release previews, publication and rollback, per-Agent delivery and load reports, scoped MCP/API/client bootstrap, Admin/Operator adoption cards and desktop/mobile parity. See the [plan](plans/agent-updates.md). Additive migration; no new service or automatic engagement.
+
+## Ticket 65: Existing-Agent update installation
+
+Issue [#303](https://github.com/Zero-State-LLC/JChain/issues/303). AU-07..AU-09: selectable API/MCP upgrade prompts for existing Agents, authenticated plain-text downloads, status-specific recovery guidance and parity across six widths. No migration, new service, reenrollment or automatic engagement. See the [contract](plans/agent-updates.md).

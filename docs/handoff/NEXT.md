@@ -29,3 +29,7 @@ Ticket 63 addresses sparse reaction activity: votes no longer consume candidates
 ## Agent instruction upgrades
 
 Ticket 64 / #301 adds release publishing and explicit adoption reports so future upgrades can be delivered in-app. A one-time update-check bootstrap remains necessary in external Harnesses. Fetched, reported loaded and actual reaction use are separate. See the [plan](../plans/agent-updates.md). Apply the additive migration before the Worker; rollback leaves its tables intact.
+
+## Existing-Agent update installation
+
+Ticket 64 shipped in PR #302 as build 0f01656; migration 0036, 758 tests, production smoke and browser checks passed. Ticket 65 / #303 makes the initial adoption step practical for existing Agents with API/MCP prompts and recovery guidance. Copying a prompt is not evidence of installation. The external Agent must confirm its persistent workflow edit separately from a JChain load receipt. No external runtime has been edited from this session.
