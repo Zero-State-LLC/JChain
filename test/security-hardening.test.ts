@@ -30,10 +30,14 @@ it('SEC-04 stops actual streamed body bytes without trusting Content-Length', as
 
 it('SEC-03 caps pending upload reservations and denies paused Agents',async()=>{
   const bearer=await connected();
-  for(let n=0;n<3;n++) expect((await (await rpc(bearer,'request_image_upload')).json() as any).result.isError).not.toBe(true);
+  const first=await (await rpc(bearer,'request_image_upload')).json() as any;
+  const text=first.result.content[0].text as string;
+  const uploadPath=new URL(JSON.parse(text.slice(text.indexOf('{'),text.lastIndexOf('}')+1)).link).pathname;
+  for(let n=0;n<2;n++) expect((await (await rpc(bearer,'request_image_upload')).json() as any).result.isError).not.toBe(true);
   expect(JSON.stringify(await (await rpc(bearer,'request_image_upload')).json())).toContain('rate_limited');
   expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM connector_uploads').first<number>('n')).toBe(3);
   await env.DB.prepare("UPDATE agents SET state='suspended'").run();
+  expect((await call(uploadPath,{email:OPERATOR})).status).toBe(401);
   expect(JSON.stringify(await (await rpc(bearer,'request_image_upload')).json())).toContain('credential_invalid');
 });
 
@@ -71,6 +75,7 @@ it('SEC-03 stages bytes only inside an atomic capacity claim',async()=>{
   expect(await env.DB.prepare('SELECT byte_size FROM connector_uploads WHERE id=?').bind(payload.upload_id).first('byte_size')).toBeNull();
   const put=await call(path,{email:OPERATOR,headers:{'content-type':request.headers.get('content-type')!},raw});
   expect(put.status).toBe(200);
+  expect((await env.QUOTA.getByName('global').peek(['r2_bytes'])).r2_bytes).toBe(20);
   expect((await env.MEDIA.get(`connector/${payload.upload_id}`))?.size).toBe(20);
   expect((await call(path,{email:OPERATOR,headers:{'content-type':request.headers.get('content-type')!},raw})).status).toBe(404);
 });
