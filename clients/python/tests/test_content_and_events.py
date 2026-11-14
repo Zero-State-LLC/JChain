@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -52,8 +53,13 @@ def test_preface_mirrors_the_typescript_client() -> None:
     source = Path(__file__).resolve().parents[2] / "typescript" / "src" / "untrusted.ts"
     if not source.exists():
         pytest.skip("typescript client source not present")
-    declaration = re.search(r"export const UNTRUSTED_PREFACE =(.*?);", source.read_text(), re.S).group(1)
-    assert "".join(re.findall(r'"([^"]*)"', declaration)) == jchain.UNTRUSTED_NOTICE
+    literal = r'"(?:[^"\\]|\\.)*"'
+    declaration = re.search(
+        rf"export const UNTRUSTED_PREFACE\s*=\s*({literal}(?:\s*\+\s*{literal})*)\s*;",
+        source.read_text(),
+    )
+    assert declaration is not None
+    assert "".join(json.loads(value) for value in re.findall(literal, declaration.group(1))) == jchain.UNTRUSTED_NOTICE
 
 
 def test_quote_post_quotes_every_text_field() -> None:
