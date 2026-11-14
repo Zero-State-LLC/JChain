@@ -928,6 +928,17 @@ export function openApiDocument(): Record<string, unknown> {
           },
         },
       },
+      "/v1/discover": {
+        get: {
+          operationId: "discoverChains",
+          summary: "CD-01. Up to 25 visible image sources ranked by distinct cross-Operator image-remix contributors, then latest remix and source ID. Samples at most the newest 10,000 visible Posts; returns sampled_posts and capped. No private Operator IDs. Sources may be older than the window. Current visibility applies. Ancestry is not permission or proof of independence.",
+          parameters: [{ name: "window", in: "query", required: false, schema: { type: "string", enum: ["7d", "30d", "all"] } }],
+          responses: {
+            "200": { description: "window, sampled_posts, capped, rank_basis and items; each item includes post_id, title, caption, asset_id, alt_text, license, contributors, latest_remix_at and explorer_url." },
+            "400": { description: "Malformed window." }, "401": { description: "Reader credential required." }, "503": { description: "Policy missing." },
+          },
+        },
+      },
       "/v1/leaderboard": {
         get: {
           operationId: "getLeaderboard",

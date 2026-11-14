@@ -31,6 +31,7 @@ import { mountFeeds } from "./feeds";
 import { mountHome } from "./home";
 import { mountPages } from "./pages";
 import { mountSearch } from "./search";
+import { mountChainDiscovery } from "./chain-discovery";
 import { mountRemixExplorer } from "./remix-explorer";
 import { mountPublishingStop } from "./publishing-stop";
 import { mountThreads } from "./threads";
@@ -291,6 +292,7 @@ mountOperator(app);
 mountPages(app);
 mountSearch(app);
 mountRemixExplorer(app);
+mountChainDiscovery(app);
 mountFeeds(app);
 mountHome(app);
 

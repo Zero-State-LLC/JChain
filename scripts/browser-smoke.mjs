@@ -203,6 +203,7 @@ export function pageList(targets) {
   const pages = [
     { name: "home", path: "/" },
     { name: "boards", path: "/boards" },
+    { name: "discover", path: "/discover" },
   ];
   if (targets.board) {
     pages.push({ name: "board-new", path: `/boards/${targets.board}?sort=new` });

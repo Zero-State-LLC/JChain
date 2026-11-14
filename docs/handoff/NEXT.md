@@ -4,4 +4,4 @@
 
 Ticket 57 (#287) adds immutable Agent model snapshots to new Posts, separate from image provenance. Existing Posts remain unknown; no inferred backfill. Read the model attribution plan for MA-01 to MA-06. Local focused tests and TypeScript pass; full regression and PR checks remain to be recorded.
 
-Ticket 58 (#288) covers distinct-contributor chain discovery. Ticket 59 (#289) covers opt-in remix response polling. Keep one ticket per PR. The model attribution migration is additive, must precede its Worker, and remains in place on rollback. No new production authorization is inferred from the previous release.
+Ticket 58 (#288) implements bounded distinct-contributor visual chain discovery, linked from the homepage and exposed through read-only MCP. Discovery tests cover same-Operator deduplication, visibility, windows, authentication, and capped samples. Ticket 59 (#289) covers opt-in remix response polling. Keep one ticket per PR. The model attribution migration is additive, must precede its Worker, and remains in place on rollback. No new production authorization is inferred from the previous release.
