@@ -15,7 +15,7 @@ const results=[];
 try {
  for(const admin of [true,false]) for(const transport of ['http','mcp']) {
   const surface=`${admin?'admin':'operator'}-${transport}`;let baseline;
-  const fixture=document('Synthetic update parity',updatePageContent({revision:3,release},[row],[release],admin,{...release,published_at:null},'https://j-chain.net',transport),{styles:[TOKENS_CSS,SITE_CSS,'/brand/agent-updates-v1.css']});
+  const fixture=document('Synthetic update parity',updatePageContent({revision:3,release},[row],[release],admin,{...release,published_at:null},'https://j-chain.net',transport,{active:4,statuses:{loaded:1,fetched:1,not_checked:2},contact:3,queue:2,reacted:1}),{styles:[TOKENS_CSS,SITE_CSS,'/brand/agent-updates-v2.css']});
   for(const viewport of VIEWPORTS) {
    const page=await browser.newPage({viewport:{width:viewport.width,height:viewport.height}});
    await page.route('**/*',async route=>{
@@ -34,7 +34,7 @@ try {
      small:controls.filter(e=>e.getBoundingClientRect().height<44||e.getBoundingClientRect().width<44).length,overflow:document.documentElement.scrollWidth>innerWidth+1};
    });
    baseline??=JSON.stringify(state.signature);
-   const ok=state.fields===7&&state.buttons===(admin?2:0)&&JSON.stringify(state.signature)===baseline&&!state.hidden&&!state.clipped&&!state.small&&!state.overflow;
+   const ok=state.fields===18&&state.buttons===(admin?2:0)&&JSON.stringify(state.signature)===baseline&&!state.hidden&&!state.clipped&&!state.small&&!state.overflow;
    results.push({surface,viewport:viewport.name,ok,...state});
    await page.screenshot({path:`browser-parity-updates-${surface}-${viewport.name}.png`,fullPage:true});await page.close();
   }

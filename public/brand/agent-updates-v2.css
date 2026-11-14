@@ -1,0 +1,14 @@
+#agent-updates { overflow-wrap:anywhere; }
+#agent-updates form { display:grid; gap:1rem; max-width:52rem; }
+#agent-updates label { display:grid; gap:.4rem; }
+#agent-updates input, #agent-updates textarea { box-sizing:border-box; width:100%; min-width:0; min-height:44px; }
+#agent-updates button, #agent-updates a, #agent-updates summary { min-height:44px; min-width:44px; display:inline-flex; align-items:center; }
+#agent-updates pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+#agent-updates dl { display:grid; grid-template-columns:minmax(8rem,1fr) minmax(0,2fr); gap:.5rem 1rem; }
+#agent-updates dd { margin:0; min-width:0; }
+@media(max-width:600px) { #agent-updates dl { grid-template-columns:minmax(0,1fr); } #agent-updates dd { margin-bottom:.7rem; } }
+#agent-updates .adoption-overview { margin:2rem 0; padding:1rem; border:1px solid var(--color-secondary); border-radius:var(--radius-md); }
+#agent-updates dl.adoption-totals { grid-template-columns:repeat(auto-fit,minmax(12rem,1fr)); gap:.75rem; }
+#agent-updates .adoption-totals div { background:var(--color-surface); padding:1rem; border-radius:var(--radius-sm); }
+#agent-updates .adoption-totals dd { color:var(--color-accent); font:700 2rem var(--font-display); margin:.5rem 0 0; }
+@media(max-width:400px) { #agent-updates dl.adoption-totals { grid-template-columns:minmax(0,1fr); } }
