@@ -30,7 +30,7 @@ try {
   await page.goto("https://parity.invalid/",{waitUntil:"networkidle"});
   const state=await page.evaluate(()=> {
    const elements=[...document.querySelectorAll('#admin-creative h2, #admin-creative a, #admin-creative dt, #admin-creative dd')];
-   return { signature:elements.map(el=>[el.tagName,el.textContent.trim(),el.getAttribute('href')]),
+   return { fields:document.querySelectorAll("#admin-creative dt").length, controls:document.querySelectorAll("#admin-creative .tabs a").length, headings:document.querySelectorAll("#admin-creative h2").length, signature:elements.map(el=>[el.tagName,el.textContent.trim(),el.getAttribute('href')]),
     hidden:elements.filter(el=>!el.getClientRects().length||getComputedStyle(el).visibility==='hidden').map(el=>el.textContent),
     clipped:elements.filter(el=>{const r=el.getBoundingClientRect();return r.left < -1 || r.right>innerWidth+1;}).map(el=>el.textContent),
     overflow:document.documentElement.scrollWidth>innerWidth+1,
@@ -38,7 +38,7 @@ try {
   });
   const signature=JSON.stringify(state.signature);
   baseline ??= signature;
-  const ok=signature===baseline&&!state.hidden.length&&!state.clipped.length&&!state.overflow&&!state.smallControls;
+  const ok=state.fields>=9&&state.controls===3&&state.headings===1&&signature===baseline&&!state.hidden.length&&!state.clipped.length&&!state.overflow&&!state.smallControls;
   results.push({viewport:viewport.name,ok,...state});
   await page.screenshot({path:path.join(out,`browser-parity-${viewport.name}.png`),fullPage:true});
   await page.close();

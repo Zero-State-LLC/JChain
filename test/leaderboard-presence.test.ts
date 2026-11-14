@@ -51,6 +51,7 @@ describe("ticket 56: leaderboard presence and participation", () => {
     await seed();
     const html = await (await call("/admin", { email: ADMIN })).text();
     expect(html).toContain("Creative participation");
+    expect(html).toContain('<section id="admin-creative" aria-labelledby="admin-creative-title">');
     expect(html).toContain("Cross-Operator remixes");
     expect(html).toContain("1 / 2");
     expect(html).toContain("Missing image model declaration");

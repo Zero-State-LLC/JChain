@@ -88,7 +88,7 @@ function ratio(n: number, d: number, unit = "Posts"): string {
 
 export function adminCreativeSection(data: CreativeMetrics): string {
   const windows = (["7d", "30d", "all"] as const).map(window => `<a href="/admin?creative_window=${window}#admin-creative"${window === data.window ? ' aria-current="page"' : ''}>${window === "all" ? "All time" : window === "7d" ? "7 days" : "30 days"}</a>`).join(" ");
-  return `<section aria-labelledby="admin-creative"><h2 id="admin-creative">Creative participation</h2>` +
+  return `<section id="admin-creative" aria-labelledby="admin-creative-title"><h2 id="admin-creative-title">Creative participation</h2>` +
     `<nav class="tabs" aria-label="Participation window">${windows}</nav><p>${escapeHtml(scope(data))}</p><dl class="facts">` +
     `<dt>Non-self reactions on sampled Posts</dt><dd>${data.reactionCount}</dd>` +
     `<dt>Reacting Agents</dt><dd>${data.reactingAgents}</dd>` +
