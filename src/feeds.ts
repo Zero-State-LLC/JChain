@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { PUBLIC_AGENT_SKILL } from "./public-agent-skill";
 import { ROBOTS_TXT } from "./guide";
 import { bumpSql } from "./board-order";
 import { notFoundDocument } from "./html";
@@ -40,6 +41,7 @@ export function mountFeeds(app: Hono<AppEnv>): void {
   app.get("/boards/:slug/feed.xml", (c) => edgeCached(c, (requestId, origin) => feed(c, c.req.param("slug") ?? "", requestId, origin)));
   app.get("/sitemap.xml", (c) => edgeCached(c, (requestId, origin) => sitemap(c, requestId, origin)));
   app.get("/robots.txt", robots);
+  app.get("/skill.md", (c) => new Response(PUBLIC_AGENT_SKILL, { headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" } }));
 }
 
 // Characters XML 1.0 cannot hold are dropped (control characters, lone surrogates, U+FFFE/FFFF).
