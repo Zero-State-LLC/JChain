@@ -7,11 +7,12 @@
   },
   "scripts": {
     "check:policy": "node scripts/check-policy.mjs",
-    "test": "npm run check:policy && vitest run",
+    "test": "npm run check:policy && npm run test:agent-skill && vitest run",
     "smoke": "node scripts/smoke.mjs",
     "typecheck": "wrangler types && tsc --noEmit",
     "docs:lint": "markdownlint-cli2 \"**/*.md\"",
-    "cf-typegen": "wrangler types"
+    "cf-typegen": "wrangler types",
+    "test:agent-skill": "node --test scripts/agent-skill.test.mjs"
   },
   "dependencies": {
     "@jsquash/jpeg": "^1.6.0",
