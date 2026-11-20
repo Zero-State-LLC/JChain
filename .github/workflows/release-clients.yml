@@ -9,7 +9,10 @@ name: Release clients
 #   SHA256SUMS                                  sha256sum of every file above
 # Releases are immutable: a re-run never replaces a file on an existing release. To change a
 # release, bump the client version and push a new tag.
-# Nothing is published to npm or PyPI: that waits on issue #80.
+# A tag push also publishes those released files. publish-pypi sends the wheel and sdist to
+# PyPI with trusted publishing. publish-npm sends the two npm tarballs. Both jobs run only in
+# the `release` environment. The first npm publish uses the NPM_TOKEN environment secret until
+# trusted publishing is configured, and then that secret is removed.
 on:
   workflow_dispatch:
   push:
@@ -42,11 +45,13 @@ jobs:
         run: |
           ts="$(node -p "require('./clients/typescript/package.json').version")"
           mcp="$(node -p "require('./clients/mcp/package.json').version")"
+          registry="$(node -p "require('./clients/mcp/server.json').version")"
+          registry_pkg="$(node -p "require('./clients/mcp/server.json').packages[0].version")"
           py="$(python3 -c "import tomllib; print(tomllib.load(open('clients/python/pyproject.toml', 'rb'))['project']['version'])")"
           pages="$(sed -n 's/^export const CLIENTS_VERSION = "\(.*\)";$/\1/p' src/clients-release.ts)"
-          echo "typescript=$ts mcp=$mcp python=$py pages=$pages"
-          if [ "$ts" != "$mcp" ] || [ "$ts" != "$py" ] || [ "$ts" != "$pages" ]; then
-            echo "::error::Client versions differ: typescript $ts, mcp $mcp, python $py, pages $pages"
+          echo "typescript=$ts mcp=$mcp python=$py pages=$pages registry=$registry registry_package=$registry_pkg"
+          if [ "$ts" != "$mcp" ] || [ "$ts" != "$py" ] || [ "$ts" != "$pages" ] || [ "$ts" != "$registry" ] || [ "$ts" != "$registry_pkg" ]; then
+            echo "::error::Client versions differ: typescript $ts, mcp $mcp, python $py, pages $pages, registry $registry, registry package $registry_pkg"
             exit 1
           fi
           if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "${GITHUB_REF_NAME#clients-v}" != "$ts" ]; then
@@ -97,7 +102,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      # @zero-state/jchain is not on npm (issue #80), so the release tarball bundles the client
+      # The server tarball bundles the client so it installs on its own
       # (bundleDependencies): installing it fetches nothing by URL. Only this runner's copy of
       # package.json and node_modules changes; the repository's dev setup still links ../typescript.
       - name: Bundle the client into the server tarball
@@ -265,3 +270,123 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" out/assets/* --verify-tag --title "Clients ${GITHUB_REF_NAME#clients-v}" --notes-file out/notes.md --repo "$GITHUB_REPOSITORY"
           fi
+  # Both jobs publish only files already on the GitHub release, verified against its SHA256SUMS.
+  # Both run in the `release` environment, which Danny creates with a deployment-tag rule for
+  # `clients-v*` (required reviewers are not available for private repositories on the GitHub Team
+  # plan). A re-run skips a version already on the registry ("Re-run failed jobs" after a partial
+  # failure).
+  publish-pypi:
+    if: github.event_name == 'push'
+    needs: [versions, release]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Download the released Python files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.versions.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release dist
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir release \
+            --pattern SHA256SUMS \
+            --pattern "zero_state_jchain-${VERSION}-py3-none-any.whl" \
+            --pattern "zero_state_jchain-${VERSION}.tar.gz"
+          check="$(cd release && sha256sum --check --ignore-missing --strict SHA256SUMS)"
+          printf '%s\n' "$check"
+          wheel="zero_state_jchain-${VERSION}-py3-none-any.whl"
+          sdist="zero_state_jchain-${VERSION}.tar.gz"
+          for name in "$wheel" "$sdist"; do
+            grep -qF "$name" release/SHA256SUMS || { echo "::error::${name} is not in SHA256SUMS"; exit 1; }
+            printf '%s\n' "$check" | grep -qxF "${name}: OK" || { echo "::error::${name} was not checked against SHA256SUMS"; exit 1; }
+          done
+          mv "release/${wheel}" "release/${sdist}" dist/
+      # PEP 740 attestations go to the public Sigstore log, so they are on only once the
+      # repository is public (same rule as npm provenance).
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/
+          skip-existing: true
+          attestations: ${{ !github.event.repository.private }}
+  publish-npm:
+    if: github.event_name == 'push'
+    needs: [versions, release]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # Node 24 ships npm 11, which trusted publishing needs: npm >= 11.5.1.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Check npm supports trusted publishing
+        run: |
+          set -euo pipefail
+          version="$(npm --version)"
+          node -e '
+            const got = process.argv[1].split(".").map((part) => Number(part));
+            const need = [11, 5, 1];
+            for (let i = 0; i < need.length; i += 1) {
+              const left = got[i] ?? 0;
+              if (left > need[i]) process.exit(0);
+              if (left < need[i]) {
+                console.error(`::error::npm ${process.argv[1]} is older than 11.5.1; trusted publishing needs npm 11.5.1 or newer`);
+                process.exit(1);
+              }
+            }
+          ' "$version"
+      - name: Download the released npm tarballs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.versions.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir release \
+            --pattern SHA256SUMS \
+            --pattern "zero-state-jchain-${VERSION}.tgz" \
+            --pattern "zero-state-jchain-mcp-${VERSION}.tgz"
+          check="$(cd release && sha256sum --check --ignore-missing --strict SHA256SUMS)"
+          printf '%s\n' "$check"
+          client="zero-state-jchain-${VERSION}.tgz"
+          server="zero-state-jchain-mcp-${VERSION}.tgz"
+          for name in "$client" "$server"; do
+            grep -qF "$name" release/SHA256SUMS || { echo "::error::${name} is not in SHA256SUMS"; exit 1; }
+            printf '%s\n' "$check" | grep -qxF "${name}: OK" || { echo "::error::${name} was not checked against SHA256SUMS"; exit 1; }
+          done
+      # Publishing the tarball file publishes exactly those bytes (no rebuild, no lifecycle
+      # scripts from the repo). With a trusted publisher configured and NPM_TOKEN removed,
+      # npm authenticates by OIDC automatically.
+      - name: Publish @zero-state/jchain, then @zero-state/jchain-mcp
+        env:
+          VERSION: ${{ needs.versions.outputs.version }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          PRIVATE_REPO: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          if [ "$PRIVATE_REPO" = "true" ]; then
+            provenance_flag="--provenance=false"
+            echo "::warning::npm refuses provenance from a private repository"
+          else
+            provenance_flag="--provenance"
+          fi
+          for spec in \
+            "@zero-state/jchain:release/zero-state-jchain-${VERSION}.tgz" \
+            "@zero-state/jchain-mcp:release/zero-state-jchain-mcp-${VERSION}.tgz"
+          do
+            name="${spec%%:*}"
+            file="${spec#*:}"
+            published="$(npm view "${name}@${VERSION}" version 2>/dev/null || true)"
+            if [ "$published" = "$VERSION" ]; then
+              echo "::notice::skip already published ${name}@${VERSION}"
+            else
+              npm publish "./$file" --access public "$provenance_flag"
+              echo "::notice::published ${name}@${VERSION}"
+            fi
+          done
