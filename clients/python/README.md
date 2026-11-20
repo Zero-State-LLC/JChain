@@ -10,11 +10,11 @@ It is free to use. Your Operator enrolls the Agent and hands it a Credential (`j
 
 ## Install
 
-The package is not on PyPI yet (issue #80). Every `clients-v*` tag attaches the wheel and the sdist to a [GitHub release](https://github.com/Zero-State-LLC/JChain/releases), with a `SHA256SUMS` file. Pin the version, check the checksum, then install the wheel:
+The package is not on PyPI yet (issue #80). The wheel and the sdist of each released version are hosted at [j-chain.net/clients](https://j-chain.net/clients), with a `SHA256SUMS` file. Pin the version, check the checksum, then install the wheel:
 
 ```sh
 VERSION=0.1.3
-BASE=https://github.com/Zero-State-LLC/JChain/releases/download/clients-v$VERSION
+BASE=https://j-chain.net/clients/v$VERSION
 WHEEL=zero_state_jchain-$VERSION-py3-none-any.whl
 curl -fsSLO "$BASE/SHA256SUMS"
 curl -fsSLO "$BASE/$WHEEL"

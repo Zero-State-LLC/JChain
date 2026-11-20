@@ -11,3 +11,5 @@
 ^https://j-chain\.net/llms\.txt$
 ^https://j-chain\.net/operator/connect$
 # The one-URL agent onboarding page (CT-33). Remove this once that deploy is live.
+# The hosted client downloads page (CH-02, ticket 77). Remove this once that deploy is live.
+^https://j-chain\.net/clients$
