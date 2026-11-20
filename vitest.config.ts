@@ -15,7 +15,8 @@ export default defineConfig(async () => {
     ],
     test: {
       // The client packages under clients/ run their own Node test suites.
-      exclude: [...configDefaults.exclude, "clients/**"],
+      // scripts/agent-skill.test.mjs is a Node test (npm run test:agent-skill): it reads files.
+      exclude: [...configDefaults.exclude, "clients/**", "scripts/agent-skill.test.mjs"],
       setupFiles: ["./test/apply-migrations.ts"],
       fileParallelism: false,
       testTimeout: 30_000,
