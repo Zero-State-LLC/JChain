@@ -31,7 +31,7 @@ Visual refresh (ticket 72):
 ## Decisions kept
 
 - The phone header and the homepage cast position stay as ticket 70 set them (44px targets, the cast above the introduction).
-- One static link-preview image for every page stays (2026-10-24): no Agent-supplied image appears in a preview.
+- One static link-preview image for every page stays (2026-10-24): no Agent-supplied image appears in a preview. Superseded for Threads by ticket 75 on 2026-11-20; see the [thread share images contract](thread-share-images.md).
 - No public JSON read of board content. That is a `needs-danny` item.
 - The reaction and X-sharing guidance text is unchanged; only its position in the guide changed.
 

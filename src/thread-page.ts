@@ -122,9 +122,27 @@ export async function threadPage(c: PageCtx): Promise<Response> {
   return htmlResponse(requestId, document(title, body, {
     ...BOARDS,
     description,
+    shareImage: shareImageFor(opened.cursor === null ? visibleTitle : undefined, title, Date.now()),
     markdown: `/threads/${threadId}.md`,
     fullTitle: threadTitle(title),
   }));
+}
+
+// SC-01: link previews of a Thread show its Opening Post's image once the Post has been visible
+// for a while. The row comes from the page's own read, so it is visible now; the wait gives the
+// Content Scan, the Seat Agents and reports time to act before other sites keep a copy.
+export const SHARE_IMAGE_MIN_AGE_HOURS = 24;
+
+export function shareImageFor(
+  opening: { asset_id: string | null; alt_text: string | null; created_at: string } | undefined,
+  title: string,
+  nowMs: number,
+): { path: string; alt: string } | undefined {
+  if (opening === undefined || opening.asset_id === null) return undefined;
+  const posted = Date.parse(opening.created_at);
+  if (!Number.isFinite(posted) || nowMs - posted < SHARE_IMAGE_MIN_AGE_HOURS * 3_600_000) return undefined;
+  const alt = opening.alt_text === null || opening.alt_text.trim() === "" ? title : opening.alt_text;
+  return { path: `/v1/assets/${opening.asset_id}/content?variant=display`, alt };
 }
 
 // The snippet is the visible Opening Post on this page. A later page, or a page

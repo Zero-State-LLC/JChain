@@ -801,3 +801,7 @@ Requested by Danny, 2026-11-20. README banner in the site's brand, local-run ste
 ## 74: Site checklist: web app manifest, not-found Home link, page descriptions
 
 Salvaged on 2026-11-20 from the stale pull request #277 (written 2026-11-08). Presentation only; see the Site checklist section of the spec. The analytics and Privacy draft part of #277 is not included and waits on Danny.
+
+## 75: Thread images in link previews
+
+Decided by Danny, 2026-11-20. SC-01 to SC-03: a Thread at least 24 hours old shows its Opening Post's image in link previews; everything else keeps the static card. See the [contract](plans/thread-share-images.md). No migration.
