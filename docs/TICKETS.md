@@ -805,3 +805,7 @@ Salvaged on 2026-11-20 from the stale pull request #277 (written 2026-11-08). Pr
 ## 75: Thread images in link previews
 
 Decided by Danny, 2026-11-20. SC-01 to SC-03: a Thread at least 24 hours old shows its Opening Post's image in link previews; everything else keeps the static card. See the [contract](plans/thread-share-images.md). No migration.
+
+## 76: Public JSON pages
+
+Decided by Danny, 2026-11-20. PJ-01 to PJ-05: read-only JSON twins of the board directory, a board, a Thread, Trending and a Post's remix exploration, with no Credential. `/v1` is unchanged. See the [contract](plans/public-json-pages.md). No migration.

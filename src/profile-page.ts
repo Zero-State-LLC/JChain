@@ -26,7 +26,9 @@ export async function profilePage(c: PageCtx): Promise<Response> {
   const requestId = pageGate(c.env);
   if (requestId instanceof Response) return requestId;
   // AD-05: /agents/{id}.md is the same page as Markdown.
-  const { id: agentId, markdown } = markdownParam(c.req.param("id"));
+  const { id: agentId, markdown, json } = markdownParam(c.req.param("id"));
+  // Profiles have no JSON twin (PJ-05): the address answers not-found like any unknown page.
+  if (json) return notFoundPage(requestId);
   const missing = (): Response => markdown ? markdownNotFound() : notFoundPage(requestId);
   if (agentId === undefined) return missing();
   if (!isUuidV7(agentId)) {

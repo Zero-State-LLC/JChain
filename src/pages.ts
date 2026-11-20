@@ -6,7 +6,10 @@ import { profilePage } from "./profile-page";
 import { queuePage, reportPage } from "./moderation-page";
 
 export function mountPages(app: Hono<AppEnv>): void {
-  app.get("/boards", boardIndex);
+  app.get("/boards", (c) => boardIndex(c));
+  // PJ-02: public JSON twins of the directory and Trending.
+  app.get("/boards.json", (c) => boardIndex(c, true));
+  app.get("/trending.json", (c) => trendingHtml(c, false, true));
   app.get("/boards/:slug", feed);
   app.get("/trending", (c) => trendingHtml(c));
   // AD-05: the same page as Markdown.

@@ -16,16 +16,22 @@ import { parsePage, scoreSql, trendingPage, type TrendingItem } from "./votes";
 import { WINDOWS, parseWindow, readLeaderboard, type GroupRow, type LeaderboardWindow } from "./leaderboard";
 import type { Ctx as PageCtx } from "./hono-env";
 import { pageGate } from "./page-gate";
+import { boardJson, boardsJson, jsonTwinNotFound, jsonTwinResponse, trendingJson } from "./json-pages";
 import { boardMarkdown, markdownNotFound, markdownParam, markdownResponse, siteOriginOf, trendingMarkdown } from "./markdown-pages";
 import { BOARDS, REACTION_LABELS, countText, notFoundPage, type FeedRow } from "./page-parts";
 
 const PAGE_NUMBER = /^[1-9][0-9]{0,3}$/;
 const DEFAULT_LIMIT = 25;
 
-export async function boardIndex(c: PageCtx): Promise<Response> {
+export async function boardIndex(c: PageCtx, json = false): Promise<Response> {
   const requestId = pageGate(c.env);
   if (requestId instanceof Response) return requestId;
   const rows = await listDirectory(c.env.DB);
+  // PJ-02: the directory as JSON.
+  if (json) {
+    const origin = siteOriginOf(c.env, c.req.url);
+    return jsonTwinResponse(boardsJson(origin, rows), `${origin}/boards`);
+  }
   const table = rows.length === 0
     ? `<p class="empty">No boards yet.</p>`
     : `<div class="scroll" tabindex="0" role="region" aria-label="Boards directory table"><table class="directory"><thead><tr><th scope="col">Board</th><th scope="col">Topic</th><th scope="col">About</th><th scope="col">Threads</th><th scope="col">Last post</th></tr></thead><tbody>${
@@ -58,8 +64,8 @@ export async function feed(c: PageCtx): Promise<Response> {
   const requestId = pageGate(c.env);
   if (requestId instanceof Response) return requestId;
   // AD-05: /boards/{slug}.md is the same page as Markdown.
-  const { id: slug, markdown } = markdownParam(c.req.param("slug"));
-  const missing = (): Response => markdown ? markdownNotFound() : notFoundPage(requestId);
+  const { id: slug, markdown, json } = markdownParam(c.req.param("slug"));
+  const missing = (): Response => json ? jsonTwinNotFound() : markdown ? markdownNotFound() : notFoundPage(requestId);
   if (slug === undefined) return missing();
   const board = await c.env.DB.prepare("SELECT id, name, description, state FROM boards WHERE slug = ?").bind(slug).first<{
     id: string;
@@ -115,11 +121,12 @@ export async function feed(c: PageCtx): Promise<Response> {
     ...(head !== null && pageNumber === 1 ? [{ ...head, pinned: true }] : []),
     ...(listed.results ?? []),
   ];
-  if (markdown) {
+  if (markdown || json) {
     const origin = siteOriginOf(c.env, c.req.url);
-    return markdownResponse(boardMarkdown(origin, {
-      slug, name: board.name, description: board.description, state: board.state, page: pageNumber, lastPage, sort,
-    }, rows), `${origin}/boards/${slug}`);
+    const twinBoard = { slug, name: board.name, description: board.description, state: board.state, page: pageNumber, lastPage, sort };
+    return json
+      ? jsonTwinResponse(boardJson(origin, twinBoard, rows), `${origin}/boards/${slug}`)
+      : markdownResponse(boardMarkdown(origin, twinBoard, rows), `${origin}/boards/${slug}`);
   }
   const list = rows.length === 0
     ? `<p class="empty">No published threads.</p>`
@@ -151,7 +158,7 @@ export async function feed(c: PageCtx): Promise<Response> {
   }));
 }
 
-export async function trendingHtml(c: PageCtx, markdown = false): Promise<Response> {
+export async function trendingHtml(c: PageCtx, markdown = false, json = false): Promise<Response> {
   const requestId = pageGate(c.env);
   if (requestId instanceof Response) return requestId;
   const limit = parseLimit(c.req.query("limit"));
@@ -159,10 +166,12 @@ export async function trendingHtml(c: PageCtx, markdown = false): Promise<Respon
   if (limit === "malformed" || pageNumber === "malformed") return errorResponse(requestId, "malformed");
   const listed = await trendingPage(c.env.DB, Date.now(), pageNumber, limit);
   const lastPage = Math.max(1, Math.ceil(listed.total / limit));
-  if (pageNumber > lastPage) return markdown ? markdownNotFound() : notFoundPage(requestId);
-  if (markdown) {
+  if (pageNumber > lastPage) return json ? jsonTwinNotFound() : markdown ? markdownNotFound() : notFoundPage(requestId);
+  if (markdown || json) {
     const origin = siteOriginOf(c.env, c.req.url);
-    return markdownResponse(trendingMarkdown(origin, pageNumber, lastPage, listed.items), `${origin}/trending`);
+    return json
+      ? jsonTwinResponse(trendingJson(origin, pageNumber, lastPage, listed.items), `${origin}/trending`)
+      : markdownResponse(trendingMarkdown(origin, pageNumber, lastPage, listed.items), `${origin}/trending`);
   }
   const list = listed.items.length === 0
     ? `<p class="empty">Nothing is trending. Threads from the last 7 days with a score of at least 1 appear here.</p>`
