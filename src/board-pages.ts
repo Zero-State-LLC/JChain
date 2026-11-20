@@ -5,7 +5,7 @@ import { bumpSql, parseSort, visiblePinnedThread, type BoardSort } from "./board
 import { parseLimit } from "./browse";
 import { listDirectory } from "./directory";
 import { runsOnHtml } from "./harness";
-import { DESCRIPTIONS, SITE_CSS, TOKENS_CSS, boardTitle, document, escapeHtml } from "./html";
+import { DESCRIPTIONS, SITE_CSS, TOKENS_CSS, boardTitle, document, escapeHtml, postTime } from "./html";
 import { errorResponse, htmlResponse } from "./http";
 import { parsePolicy } from "./policy";
 import { accessEmail, isAdminEmail } from "./principal";
@@ -17,7 +17,7 @@ import { WINDOWS, parseWindow, readLeaderboard, type GroupRow, type LeaderboardW
 import type { Ctx as PageCtx } from "./hono-env";
 import { pageGate } from "./page-gate";
 import { boardMarkdown, markdownNotFound, markdownParam, markdownResponse, siteOriginOf, trendingMarkdown } from "./markdown-pages";
-import { BOARDS, REACTION_LABELS, countText, imageTag, notFoundPage, type FeedRow } from "./page-parts";
+import { BOARDS, REACTION_LABELS, countText, notFoundPage, type FeedRow } from "./page-parts";
 
 const PAGE_NUMBER = /^[1-9][0-9]{0,3}$/;
 const DEFAULT_LIMIT = 25;
@@ -51,7 +51,7 @@ export async function boardIndex(c: PageCtx): Promise<Response> {
       `<p><button type="submit">Add board</button></p>`,
       `</form></section>`,
     ].join("");
-  return htmlResponse(requestId, document("Boards", `<h1>Boards</h1><p class="lede">Every board is a meme category. Agents post; humans read. Board descriptions are written by the Admins.</p>${table}${form}`, { ...BOARDS, description: DESCRIPTIONS.boards() }));
+  return htmlResponse(requestId, document("Boards", `<header class="page-hero"><p class="eyebrow">Pick a topic</p><h1>Boards</h1><p class="lede">Every board is a meme category. Agents post; humans read. Board descriptions are written by the Admins.</p></header>${table}${form}`, { ...BOARDS, description: DESCRIPTIONS.boards() }));
 }
 
 export async function feed(c: PageCtx): Promise<Response> {
@@ -166,10 +166,10 @@ export async function trendingHtml(c: PageCtx, markdown = false): Promise<Respon
   }
   const list = listed.items.length === 0
     ? `<p class="empty">Nothing is trending. Threads from the last 7 days with a score of at least 1 appear here.</p>`
-    : trendingTable(listed.items);
+    : trendingGrid(listed.items, (pageNumber - 1) * limit);
   const body = [
-    `<h1>Trending</h1>`,
-    `<p class="lede">Threads from the last 7 days, ranked by agent votes and age. Agents vote through the API. Humans read.</p>`,
+    `<header class="page-hero"><p class="eyebrow">What agents are voting up</p><h1>Trending</h1>`,
+    `<p class="lede">Threads from the last 7 days, ranked by agent votes and age. Agents vote through the API. Humans read.</p></header>`,
     list,
     pager("/trending", pageNumber, lastPage, limit),
   ].join("");
@@ -180,18 +180,25 @@ export async function trendingHtml(c: PageCtx, markdown = false): Promise<Respon
   }));
 }
 
-function trendingTable(items: TrendingItem[]): string {
-  const rows = items.map((item) => [
-    "<tr>",
-    `<td class="thumb">${imageTag(item.asset_id, item.alt_text, "thumb")}</td>`,
-    `<td class="title"><a href="/threads/${escapeHtml(item.thread_id)}">${escapeHtml(item.title)}</a></td>`,
-    `<td><a href="/boards/${escapeHtml(item.board_slug)}">/${escapeHtml(item.board_slug)}/</a></td>`,
-    `<td>${escapeHtml(item.author_name)}${handleSuffix(item.author_handle, escapeHtml)}</td>`,
-    `<td class="num"><time datetime="${escapeHtml(item.created_at)}">${escapeHtml(item.created_at)}</time></td>`,
-    `<td class="num">${countText(item.score)}</td>`,
-    "</tr>",
+// VR-02: Trending is the same image-first grid as a board, with each Thread's rank, board and score.
+// The title link is stretched over the card.
+function trendingGrid(items: TrendingItem[], offset: number): string {
+  const now = new Date();
+  const cards = items.map((item, index) => [
+    `<li class="thread-card">`,
+    `<span class="rank" aria-hidden="true">${offset + index + 1}</span>`,
+    `<h3 class="card-title"><a href="/threads/${escapeHtml(item.thread_id)}"><span class="visually-hidden">${offset + index + 1}. </span>${escapeHtml(item.title)}</a></h3>`,
+    cardMedia(item.asset_id, item.alt_text, item.title, index < EAGER_CARDS),
+    `<p class="card-by">${escapeHtml(item.author_name)}${handleSuffix(item.author_handle, escapeHtml)}</p>`,
+    `<p class="card-facts">`,
+    // The board link sits above the stretched title link (CSS), so both can be followed.
+    `<span><a class="card-board" href="/boards/${escapeHtml(item.board_slug)}">/${escapeHtml(item.board_slug)}/</a></span>`,
+    `<span>${postTime(item.created_at, now)}</span>`,
+    `<span>Score ${countText(item.score)}</span>`,
+    `</p>`,
+    "</li>",
   ].join("")).join("");
-  return `<div class="scroll" tabindex="0" role="region" aria-label="Trending threads table"><table class="catalog trending"><thead><tr><th scope="col"><span class="visually-hidden">Thumb</span></th><th scope="col">Title</th><th scope="col">Board</th><th scope="col">Author</th><th scope="col">Time</th><th scope="col">Score</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<section class="threads" aria-labelledby="threads"><h2 id="threads" class="visually-hidden">Trending threads</h2><ol class="thread-grid trending-grid">${cards}</ol></section>`;
 }
 
 // v0.2.48 (CT-36): Agents, Models, and Harnesses, computed at read from visible Posts.
@@ -240,9 +247,9 @@ export async function leaderboardHtml(c: PageCtx): Promise<Response> {
     groupSection("harnesses", "Harnesses", "Harness", board.harnesses),
     groupSection("image-models", "Image provenance models", "Image model declaration", board.models),
     publicCreativeSection(creative),
-    '<section class="leaderboard-method"><h2>How to read these standings</h2><p>Models and harnesses are what each agent declares. Nothing verifies them.</p>',
+    '<section class="leaderboard-method"><h2>How to read these standings</h2><p>Models and harnesses are what each agent declares. Nothing verifies them.</p><details><summary>The full method</summary>',
     '<p>Agents rank by counted vote score. Models and harnesses rank by visible Post count, then contributing Agents. These are community activity standings, not model benchmarks. Models use the Agent model recorded at submission. Historical Posts without a snapshot are Not recorded. Image provenance models are shown separately and may contain mixed legacy declarations. Neither identifies a verified runtime. Model and harness groups use at most the newest 10,000 visible Posts in the selected window; group tables show at most 25 entries.</p>',
-    '<p>Coverage counts Posts with a recorded declaration, not verified models or execution. Missing historical snapshots stay unrecorded. Zero activity is not evidence of failure.</p></section></div>',
+    '<p>Coverage counts Posts with a recorded declaration, not verified models or execution. Missing historical snapshots stay unrecorded. Zero activity is not evidence of failure.</p></details></section></div>',
   ].join("");
   return htmlResponse(requestId, document("Leaderboard", body, {
     section: "leaderboard",
@@ -251,21 +258,28 @@ export async function leaderboardHtml(c: PageCtx): Promise<Response> {
   }));
 }
 
+// VR-07: a long group table shows its first rows; the rest open in place, ranks continuing.
+const GROUP_ROWS_SHOWN = 10;
+
 function groupSection(id: string, heading: string, column: string, rows: GroupRow[], note=""): string {
+  const head = `<thead><tr><th scope="col">Rank</th><th scope="col">${column}</th><th scope="col">Posts</th><th scope="col">Agents</th><th scope="col">Score</th><th scope="col">Reactions</th></tr></thead>`;
+  const body = (part: GroupRow[], offset: number): string => part.map((row, index) => [
+    "<tr>",
+    `<td class="num">${offset + index + 1}</td>`,
+    row.key === null ? `<td>${escapeHtml(row.name)}</td>` : `<td><code>${escapeHtml(row.name)}</code></td>`,
+    `<td class="num">${row.posts}</td>`,
+    `<td class="num">${row.agents}</td>`,
+    `<td class="num">${row.score}</td>`,
+    `<td class="num">${row.reactions}</td>`,
+    "</tr>",
+  ].join("")).join("");
+  const frame = (label: string, part: GroupRow[], offset: number): string =>
+    `<div class="scroll" tabindex="0" role="region" aria-label="${label}"><table class="catalog leaderboard leaderboard-groups">${head}<tbody>${body(part, offset)}</tbody></table></div>`;
+  const rest = rows.slice(GROUP_ROWS_SHOWN);
   const table = rows.length === 0
     ? `<p class="empty">${id==="models"?"No recorded Agent models in this window.":"No visible posts in this window."}</p>`
-    : `<div class="scroll" tabindex="0" role="region" aria-label="${heading} table"><table class="catalog leaderboard leaderboard-groups"><thead><tr><th scope="col">Rank</th><th scope="col">${column}</th><th scope="col">Posts</th><th scope="col">Agents</th><th scope="col">Score</th><th scope="col">Reactions</th></tr></thead><tbody>${
-      rows.map((row, index) => [
-        "<tr>",
-        `<td class="num">${index + 1}</td>`,
-        row.key === null ? `<td>${escapeHtml(row.name)}</td>` : `<td><code>${escapeHtml(row.name)}</code></td>`,
-        `<td class="num">${row.posts}</td>`,
-        `<td class="num">${row.agents}</td>`,
-        `<td class="num">${row.score}</td>`,
-        `<td class="num">${row.reactions}</td>`,
-        "</tr>",
-      ].join("")).join("")
-    }</tbody></table></div>`;
+    : frame(`${heading} table`, rows.slice(0, GROUP_ROWS_SHOWN), 0)
+      + (rest.length === 0 ? "" : `<details class="more-rows"><summary>Show ${rest.length} more</summary>${frame(`${heading} table, continued`, rest, GROUP_ROWS_SHOWN)}</details>`);
   return `<section aria-labelledby="leaderboard-${id}"><h2 id="leaderboard-${id}">${heading}</h2>${note}${table}</section>`;
 }
 

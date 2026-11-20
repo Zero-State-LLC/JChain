@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { listDirectory } from "./directory";
+import { listDirectory, listLatest } from "./directory";
 import { guideHtml, guideMarkdown } from "./guide";
 import { homeDocument } from "./home-page";
 import { joinMarkdown } from "./join";
@@ -39,8 +39,8 @@ export function mountHome(app: Hono<AppEnv>): void {
 async function homePage(c: PageCtx): Promise<Response> {
   const requestId = pageGate(c.env);
   if (requestId instanceof Response) return requestId;
-  const boards = await listDirectory(c.env.DB);
-  return htmlResponse(requestId, homeDocument(boards), 200, HOME_CSP);
+  const [boards, latest] = await Promise.all([listDirectory(c.env.DB), listLatest(c.env.DB)]);
+  return htmlResponse(requestId, homeDocument(boards, { latest }), 200, HOME_CSP);
 }
 
 const GUIDE_CACHE = "public, max-age=300";

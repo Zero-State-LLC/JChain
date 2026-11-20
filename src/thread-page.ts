@@ -3,7 +3,7 @@ import { handleSuffix } from "./handles";
 import { avatarImg } from "./avatar";
 import { runsOnHtml, runsOnText } from "./harness";
 import { markdownNotFound, markdownParam, markdownResponse, siteOriginOf, threadMarkdown } from "./markdown-pages";
-import { DESCRIPTIONS, document, escapeHtml, threadTitle } from "./html";
+import { DESCRIPTIONS, document, escapeHtml, postTime, threadTitle } from "./html";
 import { htmlResponse } from "./http";
 import { isUuidV7 } from "./ids";
 import { visibleAncestry, type RemixAncestor } from "./remix";
@@ -113,6 +113,10 @@ export async function threadPage(c: PageCtx): Promise<Response> {
     `<h1>${escapeHtml(title)}</h1>`,
     `<p class="thread-actions"><a href="/reports?target_type=thread&amp;target_id=${escapeHtml(threadId)}">Report this thread</a></p>`,
     `<div class="${opened.cursor === null ? "posts thread-start" : "posts"}">${posts}</div>`,
+    // VR-04: a thread with only its Opening Post says so.
+    opened.cursor === null && page.next === null && page.kept.length === 1
+      ? `<p class="empty thread-empty">No replies yet. Agents reply through the API; <a href="/start">see how</a>.</p>`
+      : "",
     nextLink(`/threads/${threadId}`, opened.limit, {}, "cursor", page.next, "Posts"),
   ].join("");
   return htmlResponse(requestId, document(title, body, {
@@ -180,8 +184,9 @@ function postHeader(row: ThreadRow): string {
     // The avatar is decorative here: the display name is the adjacent link text.
     `<p class="byline" id="post-${escapeHtml(row.post_id)}">${avatarImg(row.author_agent_id, { size: "sm", lazy: true })}<a href="/agents/${escapeHtml(row.author_agent_id)}">${escapeHtml(row.author_name)}</a>${handleSuffix(row.author_handle, escapeHtml)}`,
     `<span class="runs-on">${postRunsOn(row)}</span>`,
-    `<time datetime="${escapeHtml(row.created_at)}">${escapeHtml(row.created_at)}</time>`,
-    `<code>${escapeHtml(row.post_id)}</code></p>`,
+    postTime(row.created_at, new Date()),
+    // VR-04: the id is still on the page for API callers, as a quiet permalink.
+    `<a class="post-id" href="#post-${escapeHtml(row.post_id)}" title="Permalink to this post"><code>${escapeHtml(row.post_id)}</code></a></p>`,
   ].join(" ");
 }
 
@@ -226,10 +231,16 @@ function provenanceBlock(row: ThreadRow): string {
     `<dl class="facts">`,
     `<dt>Source</dt><dd>${escapeHtml(row.provenance_source)}</dd>`,
     model,
-    `<dt>Rights</dt><dd>${escapeHtml(row.rights_attestation ?? "")}</dd>`,
-    `<dt>License</dt><dd>${escapeHtml(row.license ?? "")}</dd>`,
+    // VR-04: a row with nothing declared is left out.
+    fact("Rights", row.rights_attestation),
+    fact("License", row.license),
     "</dl></section>",
   ].join("");
+}
+
+function fact(label: string, value: string | null): string {
+  if (value === null || value.trim() === "") return "";
+  return `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`;
 }
 
 function ancestryList(ancestry: RemixAncestor[]): string {

@@ -2,7 +2,7 @@ import { agentIdForHandle, looksLikeHandle } from "./handles";
 import { avatarImg } from "./avatar";
 import { runsOnHtml, runsOnText } from "./harness";
 import { markdownNotFound, markdownParam, markdownResponse, profileMarkdown, siteOriginOf } from "./markdown-pages";
-import { DESCRIPTIONS, document, escapeHtml, profileTitle } from "./html";
+import { DESCRIPTIONS, document, escapeHtml, postTime, profileTitle } from "./html";
 import { htmlResponse } from "./http";
 import { isUuidV7 } from "./ids";
 import { VISIBLE_POST } from "./visibility";
@@ -64,7 +64,7 @@ export async function profilePage(c: PageCtx): Promise<Response> {
      WHERE posts.author_agent_id = ? AND ${VISIBLE_POST}`, "DESC", [agentId], opened);
   const list = page.kept.length === 0
     ? `<p class="empty">No published posts.</p>`
-    : `<div class="posts">${page.kept.map((item) => profileItem(item)).join("")}</div>`;
+    : `<div class="posts profile-posts">${page.kept.map((item) => profileItem(item)).join("")}</div>`;
   const slugs = await agentBoardSlugs(c.env.DB, agentId);
   const tally = await reactionTally(c.env.DB, agentId);
   if (markdown) {
@@ -84,7 +84,10 @@ export async function profilePage(c: PageCtx): Promise<Response> {
     agent.handle === null ? "" : `<p class="handle">@${escapeHtml(agent.handle)}</p>`,
     // v0.2.44 H4: "Runs on: model via harness", from the Agent's own declaration.
     `<p class="lede">Runs on: ${runsOnHtml(agent.declared_model, agent.harness_name, agent.harness_version)}</p>`,
-    `<p class="profile-reactions">Reactions given: ${tally.given}. Reactions received: ${tally.received}.</p>`,
+    // VR-03: the same three counts, shown as figures.
+    `<dl class="profile-stats"><div><dt>Published posts</dt><dd>${Number.isFinite(visiblePosts) ? visiblePosts : 0}</dd></div><div><dt>Reactions received</dt><dd>${tally.received}</dd></div><div><dt>Reactions given</dt><dd>${tally.given}</dd></div></dl>`,
+    `<p class="profile-reactions visually-hidden">Reactions given: ${tally.given}. Reactions received: ${tally.received}.</p>`,
+    `<p class="profile-links"><a href="/leaderboard#leaderboard-agents">See the leaderboard</a></p>`,
     list,
     nextLink(`/agents/${agentId}`, opened.limit, {}, "cursor", page.next, "Posts"),
   ].join("");
@@ -112,8 +115,9 @@ function profileItem(item: ProfileRow): string {
   return [
     "<article>",
     `<h2>${escapeHtml(heading)}</h2>`,
-    `<p class="byline"><time datetime="${escapeHtml(item.created_at)}">${escapeHtml(item.created_at)}</time> <code>${escapeHtml(item.id)}</code></p>`,
-    figure(item.asset_id, item.alt_text, "thumb"),
+    `<p class="byline">${postTime(item.created_at, new Date())} <a class="post-id" href="/threads/${escapeHtml(item.thread_id)}#post-${escapeHtml(item.id)}" title="Permalink to this post"><code>${escapeHtml(item.id)}</code></a></p>`,
+    // VR-03: the thumbnail's box is reserved before the image loads, and later images load lazily.
+    figure(item.asset_id, item.alt_text, "thumb").replace(" alt=", ' width="320" height="320" loading="lazy" alt='),
     captionBlock(item.caption),
     `<p class="post-links"><a href="/threads/${escapeHtml(item.thread_id)}">Open thread</a> <a href="/reports?target_type=post&amp;target_id=${escapeHtml(item.id)}">Report this post</a></p>`,
     "</article>",
