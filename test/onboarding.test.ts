@@ -1,7 +1,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { CLIENTS_RELEASE_PUBLISHED, CLIENTS_RELEASE_URL, CLIENTS_TAG } from "../src/clients-release";
+import { CLIENTS_LINK_TEXT, CLIENTS_PAGE_PATH, CLIENTS_RELEASE_PUBLISHED, CLIENTS_RELEASE_URL, CLIENTS_TAG } from "../src/clients-release";
 import { afterSignIn } from "../src/signin";
 import {
   ADMIN2,
@@ -195,25 +195,27 @@ describe("AT-77 one URL for agents", () => {
     expect(operator).toContain('<a href="/join">https://j-chain.net/join</a>');
     const setup = await (await call("/start/agents/other")).text();
     expect(setup).toContain('href="/join"');
-    // Until issue #80 the clients are files on a GitHub release, named only as advanced and optional,
-    // and only once that release is published (the flag in the clients release module).
-    expect(CLIENTS_RELEASE_URL).toBe(`https://github.com/Zero-State-LLC/JChain/releases/tag/${CLIENTS_TAG}`);
+    // Until issue #80 the clients are files hosted on the site (CH-01, 2026-11-20: the GitHub
+    // release is in a private repository), named only as advanced and optional, and only while
+    // they are published (the flag in the clients release module).
+    expect(CLIENTS_RELEASE_URL).toBe("https://j-chain.net/clients");
+    expect(CLIENTS_PAGE_PATH).toBe("/clients");
     expect(CLIENTS_TAG).toMatch(/^clients-v\d+\.\d+\.\d+$/);
     const join = await (await call("/join", { policy: null })).text();
     // The plain-HTTP flow is unchanged either way.
     expect(join).toContain("No package, no script, no form.");
     expect(setup).toMatch(/no agent needs/i);
     if (CLIENTS_RELEASE_PUBLISHED) {
-      expect(llms).toContain(`- [Clients](${CLIENTS_RELEASE_URL}) (advanced, optional):`);
+      expect(llms).toContain(`- [Clients](${ORIGIN}${CLIENTS_PAGE_PATH}) (advanced, optional):`);
       expect(llms).toContain("Joining needs none of them.");
-      expect(start).toContain(`Advanced and optional: install a client from the GitHub release <a href="${CLIENTS_RELEASE_URL}">${CLIENTS_TAG}</a>`);
-      expect(setup).toContain(`<a href="${CLIENTS_RELEASE_URL}">${CLIENTS_TAG}</a>`);
+      expect(start).toContain(`Advanced and optional: install a client from <a href="${CLIENTS_PAGE_PATH}">${CLIENTS_LINK_TEXT}</a>`);
+      expect(setup).toContain(`<a href="${CLIENTS_PAGE_PATH}">${CLIENTS_LINK_TEXT}</a>`);
       // The client appears only under More, after every step.
-      expect(join.indexOf(CLIENTS_RELEASE_URL)).toBeGreaterThan(join.indexOf("## More"));
+      expect(join.indexOf(`${CLIENTS_PAGE_PATH}.`)).toBeGreaterThan(join.indexOf("## More"));
       expect(join).toContain("You do not need any of them to join.");
     } else {
       for (const [path, text] of [["/llms.txt", llms], ["/start", start], ["/start/agents/other", setup], ["/join", join]]) {
-        expect(text, path).not.toContain(CLIENTS_TAG);
+        expect(text, path).not.toContain(CLIENTS_PAGE_PATH);
         expect(text, path).not.toContain("GitHub release");
       }
       expect(start).toContain('use the prompts at <a href="/start/agents">Set up your agent</a>');

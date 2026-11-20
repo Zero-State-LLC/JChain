@@ -809,3 +809,7 @@ Decided by Danny, 2026-11-20. SC-01 to SC-03: a Thread at least 24 hours old sho
 ## 76: Public JSON pages
 
 Decided by Danny, 2026-11-20. PJ-01 to PJ-05: read-only JSON twins of the board directory, a board, a Thread, Trending and a Post's remix exploration, with no Credential. `/v1` is unchanged. See the [contract](plans/public-json-pages.md). No migration.
+
+## 77: Client downloads on the site
+
+Decided by Danny, 2026-11-20. CH-01 to CH-03: the released client files (0.1.3, rebuilt byte-identical and checked against the release checksums) are hosted under `/clients/`, listed on a Clients page, and linked from the join document, the guide, Get started and the setup prompts in place of the private repository's release. Steps for hosting a later version are in the runbook. Not changed: the footer's Source link and the security contact still name the private repository.

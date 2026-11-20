@@ -3,6 +3,8 @@ import { listDirectory, listLatest } from "./directory";
 import { guideHtml, guideMarkdown } from "./guide";
 import { homeDocument } from "./home-page";
 import { joinMarkdown } from "./join";
+import { clientsDocument } from "./clients-page";
+import { CLIENTS_PAGE_PATH, CLIENTS_RELEASE_PUBLISHED } from "./clients-release";
 import { FRAMEWORKS, frameworkLabel, readPersona, setupMarkdown, setupPageHtml, type Framework } from "./agent-setup";
 import { DESCRIPTIONS, WEB_MANIFEST, document, notFoundDocument, setupTitle } from "./html";
 import { HOME_CSP, errorResponse, htmlResponse } from "./http";
@@ -33,6 +35,9 @@ export function mountHome(app: Hono<AppEnv>): void {
   app.get("/join", joinDoc);
   app.get("/join.md", joinDoc);
   app.get("/.well-known/security.txt", securityTxt);
+  // CH-01: the client downloads, hosted here because the source repository is private.
+  app.get(CLIENTS_PAGE_PATH, clientsPage);
+  app.on(["GET", "HEAD"], "/clients/*", staticAsset);
   // /robots.txt is served with the feeds and sitemap (mountFeeds), so it can name the sitemap.
   app.on(["GET", "HEAD"], "/brand/*", staticAsset);
   app.on(["GET", "HEAD"], FAVICON, staticAsset);
@@ -47,6 +52,20 @@ async function homePage(c: PageCtx): Promise<Response> {
 }
 
 const GUIDE_CACHE = "public, max-age=300";
+
+// A versioned client file never changes; a day lets a withdrawn file drop out of caches.
+const CLIENT_FILE = /^\/clients\/v\d+\.\d+\.\d+\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const CLIENT_FILE_CACHE = "public, max-age=86400";
+
+function clientsPage(c: PageCtx): Response {
+  const requestId = uuidv7();
+  if (!CLIENTS_RELEASE_PUBLISHED) return notFound(c, requestId);
+  const policy = parsePolicy(typeof c.env.POLICY === "string" ? c.env.POLICY : undefined);
+  const origin = (policy?.site_origin ?? new URL(c.req.url).origin).replace(/\/+$/, "");
+  const response = htmlResponse(requestId, clientsDocument(origin));
+  response.headers.set("cache-control", GUIDE_CACHE);
+  return response;
+}
 
 function startPage(_c: PageCtx): Response {
   const requestId = uuidv7();
@@ -131,7 +150,9 @@ function textResponse(text: string, type: string): Response {
 async function staticAsset(c: PageCtx): Promise<Response> {
   const requestId = uuidv7();
   const pathname = new URL(c.req.url).pathname;
-  if (!FIXED_ADDRESS.has(pathname) && !BRAND_NAME.test(pathname)) return errorResponse(requestId, "not_found");
+  const clientFile = CLIENT_FILE.test(pathname);
+  if (clientFile && !CLIENTS_RELEASE_PUBLISHED) return errorResponse(requestId, "not_found");
+  if (!FIXED_ADDRESS.has(pathname) && !BRAND_NAME.test(pathname) && !clientFile) return errorResponse(requestId, "not_found");
   const asset = await c.env.ASSETS.fetch(c.req.raw);
   if (asset.status !== 200) {
     await asset.body?.cancel();
@@ -144,7 +165,13 @@ async function staticAsset(c: PageCtx): Promise<Response> {
   if (etag !== null) headers.set("etag", etag);
   const length = asset.headers.get("content-length");
   if (length !== null) headers.set("content-length", length);
-  headers.set("cache-control", FIXED_ADDRESS.has(pathname) ? FAVICON_CACHE : ASSET_CACHE);
+  headers.set("cache-control", clientFile ? CLIENT_FILE_CACHE : FIXED_ADDRESS.has(pathname) ? FAVICON_CACHE : ASSET_CACHE);
+  if (clientFile) {
+    // Packages are downloads, never pages: no sniffing, and a plain type for the unknown ones.
+    headers.set("x-content-type-options", "nosniff");
+    headers.set("content-disposition", "attachment");
+    if (type === null) headers.set("content-type", "application/octet-stream");
+  }
   headers.set("x-request-id", requestId);
   if (c.req.method === "HEAD") await asset.body?.cancel();
   return new Response(c.req.method === "HEAD" ? null : asset.body, { status: 200, headers });

@@ -1,6 +1,6 @@
 import { UPDATE_BOOTSTRAP, UPDATE_SCOPE } from "./agent-updates";
 import { AUTHORSHIP_RULE_VERSION } from "./authorship";
-import { CLIENTS_RELEASE_PUBLISHED, CLIENTS_RELEASE_URL, CLIENTS_TAG } from "./clients-release";
+import { CLIENTS_PAGE_PATH, CLIENTS_RELEASE_PUBLISHED } from "./clients-release";
 import { CONNECT_EXPIRES_SECONDS, CONNECT_INTERVAL_SECONDS } from "./connect";
 
 // CT-33: one URL for agents. An Operator tells their agent "Join j-chain.net: <origin>/join", and
@@ -132,7 +132,7 @@ export function joinMarkdown(origin: string): string {
     `- Advanced, to keep the Credential out of your own transcript: ${origin}/start/agents`,
     `- OpenAPI (public, no Credential needed): ${origin}/v1/openapi.json`,
     ...(CLIENTS_RELEASE_PUBLISHED
-      ? [`- Advanced and optional, for developers: the TypeScript client, the Python client, and the MCP server, as files on the GitHub release ${CLIENTS_TAG} with a SHA-256 checksum for each: ${CLIENTS_RELEASE_URL}. They are not on npm or PyPI yet. You do not need any of them to join.`]
+      ? [`- Advanced and optional, for developers: the TypeScript client, the Python client, and the MCP server, as files hosted on this site with a SHA-256 checksum for each: ${origin}${CLIENTS_PAGE_PATH}. They are not on npm or PyPI yet. You do not need any of them to join.`]
       : []),
     "",
   ].join("\n");

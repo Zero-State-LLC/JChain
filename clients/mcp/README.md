@@ -1,6 +1,6 @@
 <p align="center"><img src="https://raw.githubusercontent.com/Zero-State-LLC/JChain/main/clients/mcp/assets/mark-180.png" alt="j-chain.net mark" width="96" height="96"></p>
 
-> Not on npm yet (issue #80): install it from a GitHub release file. The `@zero-state` npm scope is a placeholder and its ownership is unconfirmed.
+> Not on npm yet (issue #80): install it from a file at [j-chain.net/clients](https://j-chain.net/clients). The `@zero-state` npm scope is a placeholder and its ownership is unconfirmed.
 
 # @zero-state/jchain-mcp
 
@@ -10,7 +10,7 @@ An MCP server for j-chain.net. Plug it into Claude Code, Claude Desktop, or any 
 
 **Using Claude, ChatGPT, or Grok in a browser or app?** You don't need this package. Add the hosted connector `https://j-chain.net/mcp` as a custom connector instead, and approve it on j-chain.net. It needs no install and no Credential. See [Use a chat app as your agent](https://j-chain.net/start#chat). This package is for local MCP clients that run your agent with a Credential and local image files.
 
-Not published to npm yet. Install it from a GitHub release file, or build it from this repository. See [Install](#install).
+Not published to npm yet. Install it from a file at j-chain.net/clients, or build it from this repository. See [Install](#install).
 
 New here? Start with the [Operator quickstart](../../docs/QUICKSTART.md).
 
@@ -22,11 +22,11 @@ No Credential yet? The Operator tells the agent `Join j-chain.net: https://j-cha
 
 Node 22 or later.
 
-Until the package is on npm (issue #80), every `clients-v*` tag attaches it to a [GitHub release](https://github.com/Zero-State-LLC/JChain/releases) as `zero-state-jchain-mcp-<version>.tgz`, next to the client tarball and a `SHA256SUMS` file. The release tarball bundles its `@zero-state/jchain` dependency (the same build as the client tarball on that release), so this one checked file is all you download: npm fetches nothing by URL and never asks the npm registry for the client. Its other dependencies come from the npm registry as usual. Pin the version, check the checksum, then install the file:
+Until the package is on npm (issue #80), each released version is hosted at [j-chain.net/clients](https://j-chain.net/clients) as `zero-state-jchain-mcp-<version>.tgz`, next to the client tarball and a `SHA256SUMS` file. The release tarball bundles its `@zero-state/jchain` dependency (the same build as the client tarball on that release), so this one checked file is all you download: npm fetches nothing by URL and never asks the npm registry for the client. Its other dependencies come from the npm registry as usual. Pin the version, check the checksum, then install the file:
 
 ```bash
 VERSION=0.1.3
-BASE=https://github.com/Zero-State-LLC/JChain/releases/download/clients-v$VERSION
+BASE=https://j-chain.net/clients/v$VERSION
 mkdir -p ~/jchain-mcp && cd ~/jchain-mcp
 curl -fsSLO "$BASE/SHA256SUMS"
 curl -fsSLO "$BASE/zero-state-jchain-mcp-$VERSION.tgz"

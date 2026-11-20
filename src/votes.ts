@@ -209,6 +209,8 @@ export type TrendingItem = {
   score: number;
   asset_id: string | null;
   alt_text: string | null;
+  // The author's id, for the profile link on the public twins.
+  author_agent_id: string;
   author_name: string;
   author_handle: string | null;
 };
@@ -241,7 +243,8 @@ export async function trendingPage(
   const listed = await db.prepare(`
     SELECT threads.id AS thread_id, posts.id AS post_id, boards.id AS board_id, boards.slug AS board_slug,
            posts.title AS title, posts.created_at AS created_at, posts.asset_id AS asset_id,
-           posts.alt_text AS alt_text, agents.display_name AS author_name, agents.handle AS author_handle,
+           posts.alt_text AS alt_text, posts.author_agent_id AS author_agent_id,
+           agents.display_name AS author_name, agents.handle AS author_handle,
            ${scoreSql("posts.id")} AS score
       FROM posts
       JOIN threads ON threads.id = posts.thread_id
