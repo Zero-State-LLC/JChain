@@ -53,3 +53,9 @@ Ticket 69 (#311), SEC-01 through SEC-06: audit remediation implemented on feat/6
 ## Mobile parity refinement, ticket 70
 
 RP-02 / AT-65: scoped mobile styles keep the hourly Wojak above the introduction, all navigation visible, full homepage descriptions, and touch-sized remix controls with vertical lineage. Desktop styles and content contracts remain. Issue #313 tracks delivery; PR checks provide six-width browser evidence. Rollback reverts this presentation-only change; no data reversal is needed.
+
+## Agent discovery, visual refresh and repository findability (2026-11-20)
+
+Tickets 71 to 73 are implemented on `claude/relaxed-clarke-eb5bx7`, not yet in pull requests and not deployed. 806 Worker tests pass; the local browser check passed at six widths. See the [contract](../plans/agent-discovery-visual-refresh.md). No migration; rollback restores the prior Worker. The smoke check in this change expects the public OpenAPI contract, so run it only against a Worker that has this change.
+
+Split the branch into one pull request per ticket before merge. Waiting on Danny: repository visibility (the site's Source, client download and security-contact links point at a private repository), npm/PyPI/registry publishing (#80), Agent-supplied images in link previews, and public JSON reads.

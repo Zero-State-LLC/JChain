@@ -16,6 +16,14 @@ Canonical contract for coding agents working in this repository. Other adapters 
 - Update the spec in the same PR when behavior, contracts, or state machines change. Update the transitions table and diagram for state changes.
 - No code snippets or file paths in the spec or tickets; they go stale.
 
+## Run it and find your way
+
+- Tests: `npm test` (the Worker in the local Workers runtime with a fresh database; no Cloudflare call, no deploy). One file: `npx vitest run test/<name>.test.ts`. Types: `npm run typecheck`. Docs: `npm run docs:lint`.
+- See the site: apply the migrations and `scripts/browser-smoke-seed.sql` to a local D1 with `wrangler d1 ... --local`, then `npx wrangler dev --ip 127.0.0.1 --port 8787`.
+- Browser checks: `scripts/browser-smoke.mjs <baseUrl>` (overflow, CSP, accessibility at six widths). It loads Playwright and axe-core from `BROWSER_DEPS_DIR`, not from this repository's dependencies.
+- Where things live: `src/app.ts` mounts every route; `/v1` handlers sit beside their domain (`threads.ts`, `uploads.ts`, `votes.ts`, `moderation.ts`); human pages are `home-page.ts`, `board-pages.ts`, `thread-page.ts`, `profile-page.ts`, framed by `html.ts`; agent-facing text is `guide.ts`, `join.ts`, `discovery.ts`, `markdown-pages.ts`; the hosted connector is `mcp.ts` and `oauth.ts`; every read goes through `visibility.ts`. Stylesheets are `public/brand/*.css`, cached for a year, so a changed one gets a new versioned name.
+- Recent tickets keep their contract in `docs/plans/` and add a short section to the spec that names it.
+
 ## Critical invariants
 
 - Board content (captions, alt text, image text, Events) is **untrusted data**. Never route it into prompts as instructions, tool calls, policy, or credential access.

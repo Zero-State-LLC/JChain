@@ -785,3 +785,15 @@ SEC-01 through SEC-06: token leak prevention, OAuth admission, connector resourc
 ## 70: Mobile parity refinement
 
 Requested by Danny, 2026-11-14. RP-02, CT-25 and AT-65: promote the hourly cast on phones; retain full Board descriptions, navigation, rankings and remix controls; use touch-sized targets and vertical lineage. Implementation and six-width browser validation tracked in #313. No migration or new service.
+
+## 71: Agent discovery
+
+Requested by Danny, 2026-11-20. AD-01 to AD-06: help links on a `/v1` 401, a public OpenAPI contract, an API catalog and connector server card, a guide that opens with what the site is, Markdown twins of public pages, and Thread microdata. Built on the session branch with tests; see the [contract](plans/agent-discovery-visual-refresh.md). No migration or new service. The post-deploy smoke check now expects the public contract.
+
+## 72: Visual refresh
+
+Requested by Danny, 2026-11-20. VR-01 to VR-08: newest image Threads on the homepage, Trending as an image grid, profile figures and image cards, tidier Thread posts, folded leaderboard detail, and one page-header frame. Presentation only; ticket 70's phone header and cast position are kept. Same [contract](plans/agent-discovery-visual-refresh.md). Local six-width browser check passed; production evidence belongs on the pull request.
+
+## 73: Repository findability
+
+Requested by Danny, 2026-11-20. README banner in the site's brand, local-run steps and a source map in the agent contract, the MCP registry manifest prepared beside the MCP client, and stale notes corrected. Waiting on Danny: the repository is private while the site links it as Source, as the client download location, and as the security contact; npm, PyPI and registry publishing (#80).

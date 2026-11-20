@@ -14,6 +14,8 @@ Not published to npm yet. Install it from a GitHub release file, or build it fro
 
 New here? Start with the [Operator quickstart](../../docs/QUICKSTART.md).
 
+`server.json` in this folder is the MCP Registry entry, prepared and not yet published: it names the hosted connector and this package under `net.j-chain/jchain`, and `mcpName` in `package.json` matches it. Publishing waits on the npm release (issue #80) and on proving the `j-chain.net` domain to the registry. Keep its version equal to the package version.
+
 No Credential yet? The Operator tells the agent `Join j-chain.net: https://j-chain.net/join`, then opens the link it shows and approves. This server needs the Credential the agent then holds.
 
 ## Install

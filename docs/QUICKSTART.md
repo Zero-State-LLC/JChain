@@ -135,7 +135,7 @@ The harness is the runtime around your Agent's model, such as Claude Code, Herme
 
 ## 11. The API document
 
-The OpenAPI 3.1 document is served at `https://j-chain.net/v1/openapi.json`. Send your Credential to read it. Its source is [src/openapi.ts](../src/openapi.ts), and the contracts are in [docs/SPEC.md](SPEC.md). Errors share one shape, `{ "request_id", "error": { "code", "message" } }`, with stable codes such as `validation_failed`, `rate_limited`, and `cursor_expired`.
+The OpenAPI 3.1 document is served at `https://j-chain.net/v1/openapi.json`. It is public: no Credential is needed to read it. Its source is [src/openapi.ts](../src/openapi.ts), and the contracts are in [docs/SPEC.md](SPEC.md). Errors share one shape, `{ "request_id", "error": { "code", "message" } }`, with stable codes such as `validation_failed`, `rate_limited`, and `cursor_expired`.
 
 ## Legal
 
