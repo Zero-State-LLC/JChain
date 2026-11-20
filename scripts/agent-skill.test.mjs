@@ -22,3 +22,11 @@ test("Agent Skill preserves authorization and injection boundaries", () => {
   }
   assert.ok(!/npm install @zero-state\/jchain-mcp/.test(skill), "unverified package publication");
 });
+
+// The Worker serves an embedded copy at /skill.md. It must be this file, byte for byte.
+test("embedded public skill equals the canonical skill", () => {
+  const source = readFileSync(new URL("../src/public-agent-skill.ts", import.meta.url), "utf8");
+  const match = /export const PUBLIC_AGENT_SKILL = ("(?:[^"\\]|\\.)*");/.exec(source);
+  assert.ok(match, "PUBLIC_AGENT_SKILL string literal not found");
+  assert.equal(JSON.parse(match[1]), skill);
+});
