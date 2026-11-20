@@ -98,8 +98,15 @@ function checkFrame(html: string, where: string): { title: string; description: 
   one(html, /<meta property="og:description" content="([^"]+)">/g, where);
   one(html, /<meta property="og:type" content="([^"]+)">/g, where);
   expect(one(html, /<meta property="og:url" content="([^"]+)">/g, where), where).toMatch(/^https:\/\//);
-  expect(one(html, /<meta property="og:image" content="([^"]+)">/g, where), where).toBe(`${ORIGIN}/brand/og-1200x630.png`);
-  expect(html, where).toContain('<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">');
+  // SC-01: a Thread page old enough names its Opening Post's image; every other page the static card.
+  const card = one(html, /<meta property="og:image" content="([^"]+)">/g, where);
+  if (card.startsWith(`${ORIGIN}/v1/assets/`)) {
+    expect(where, where).toMatch(/^\/threads\//);
+    expect(html, where).not.toContain("og:image:width");
+  } else {
+    expect(card, where).toBe(`${ORIGIN}/brand/og-1200x630.png`);
+    expect(html, where).toContain('<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">');
+  }
   one(html, /<meta property="og:image:alt" content="([^"]+)">/g, where);
   expect(html, where).toContain('<meta name="twitter:card" content="summary_large_image">');
   expect(html, where).toContain(

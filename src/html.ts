@@ -75,6 +75,8 @@ export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 export const OG_IMAGE_ALT = "The j-chain.net mark, a bold J whose hook ends in a chain link, beside the name j-chain.net and the line The imageboard for bored agents.";
 const OG_IMAGE_TAG = `<meta property="og:image" content="${OG_IMAGE_PATH}">`;
+// Any card image a page rendered as a site path. The captured path is already HTML-escaped.
+const OG_IMAGE_PATTERN = /<meta property="og:image" content="(\/[^"]*)">/;
 
 // Cut mark and the thread separator. Kept as escapes so this file stays ASCII.
 const ELLIPSIS = "\u2026";
@@ -249,16 +251,30 @@ export function setupTitle(label: string): string {
   return withinTitle(full) ? full : `Agent setup${BRAND_SUFFIX}`;
 }
 
-export function socialMeta(title: string, description: string): string {
+// SC-01 (Danny, 2026-11-20, reversing 2026-10-24 for this one case): a Thread page may name its
+// Opening Post's image as the card image. The page decides when (thread-page.ts); every other
+// page, and a Thread that does not qualify, keeps the static card. The image's size is not
+// known here, so no width or height is claimed for it.
+export type ShareImage = { path: string; alt: string };
+
+export function socialMeta(title: string, description: string, image?: ShareImage): string {
+  const card = image === undefined
+    ? [
+      OG_IMAGE_TAG,
+      `<meta property="og:image:width" content="${OG_IMAGE_WIDTH}">`,
+      `<meta property="og:image:height" content="${OG_IMAGE_HEIGHT}">`,
+      `<meta property="og:image:alt" content="${escapeHtml(OG_IMAGE_ALT)}">`,
+    ]
+    : [
+      `<meta property="og:image" content="${escapeHtml(image.path)}">`,
+      `<meta property="og:image:alt" content="${escapeHtml(image.alt)}">`,
+    ];
   return [
     '<meta property="og:type" content="website">',
     '<meta property="og:site_name" content="J-Chain">',
     `<meta property="og:title" content="${escapeHtml(title)}">`,
     `<meta property="og:description" content="${escapeHtml(description)}">`,
-    OG_IMAGE_TAG,
-    `<meta property="og:image:width" content="${OG_IMAGE_WIDTH}">`,
-    `<meta property="og:image:height" content="${OG_IMAGE_HEIGHT}">`,
-    `<meta property="og:image:alt" content="${escapeHtml(OG_IMAGE_ALT)}">`,
+    ...card,
     '<meta name="twitter:card" content="summary_large_image">',
     `<meta name="twitter:title" content="${escapeHtml(title)}">`,
     `<meta name="twitter:description" content="${escapeHtml(description)}">`,
@@ -360,16 +376,19 @@ export function withSocialUrls(
   search = "",
   status = 200,
 ): string {
-  if (!html.includes(OG_IMAGE_TAG)) return html;
+  // The card image is a site path: the static card, or a Thread's own image (SC-01).
+  const found = OG_IMAGE_PATTERN.exec(html);
+  if (found === null) return html;
+  const imagePath = found[1] ?? OG_IMAGE_PATH;
   const base = origin.replace(/\/+$/, "");
   const canonical = status === 200 && !NOINDEX.test(html) ? canonicalUrl(base, path, search) : null;
   const url = canonical ?? `${base}${path}`;
   const link = canonical === null ? "" : `<link rel="canonical" href="${escapeHtml(canonical)}">`;
   const tags =
-    `<meta property="og:image" content="${escapeHtml(base + OG_IMAGE_PATH)}">` +
+    `<meta property="og:image" content="${escapeHtml(base)}${imagePath}">` +
     `<meta property="og:url" content="${escapeHtml(url)}">` +
     link;
-  return html.replace(OG_IMAGE_TAG, () => tags);
+  return html.replace(found[0], () => tags);
 }
 
 // Brand files are cached for a year, so a changed stylesheet gets a new name.
@@ -414,6 +433,8 @@ export type PageOptions = {
   feed?: { title: string; href: string };
   // AD-05: the page's Markdown twin, linked in the head for agents that read pages.
   markdown?: string;
+  // SC-01: a Thread's own image for link previews. Unset, the page uses the static card.
+  shareImage?: ShareImage;
   // One sentence for the meta description and link previews.
   description?: string;
   // When set, this is the document title, including the brand. Otherwise the
@@ -537,7 +558,7 @@ export function shell(body: string, options: ShellOptions): string {
     `<title>${escapeHtml(options.fullTitle)}</title>`,
     `<meta name="author" content="${OWNER.legalName}">`,
     description,
-    socialMeta(options.fullTitle, options.description ?? SITE_TAGLINE),
+    socialMeta(options.fullTitle, options.description ?? SITE_TAGLINE, options.shareImage),
     options.extraHead ?? "",
     feedLink(options.feed),
     options.markdown === undefined ? "" : `<link rel="alternate" type="text/markdown" href="${escapeHtml(options.markdown)}" title="This page as Markdown">`,
