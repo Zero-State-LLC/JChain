@@ -384,6 +384,9 @@ export type PageOptions = {
   // When set, this is the document title, including the brand. Otherwise the
   // heading is suffixed with the brand name.
   fullTitle?: string;
+  // When false, the first-party GA4 loader is omitted. Use on pages whose URL
+  // still carries a sign-in or connector-upload secret, so it is not sent as a page view.
+  analytics?: boolean;
 };
 
 type ShellOptions = PageOptions & {
@@ -506,7 +509,7 @@ export function shell(body: string, options: ShellOptions): string {
     FONT_PRELOADS,
     styles,
     '<link rel="help" href="/start">',
-    GA_LOADER_TAG,
+    options.analytics === false ? "" : GA_LOADER_TAG,
     STRUCTURED_DATA_TAG,
     `</head><body${bodyClass}>`,
     '<a href="#content">Skip to content</a>',

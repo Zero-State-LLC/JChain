@@ -393,7 +393,7 @@ describe("legal surface (AT-36, CT-12)", () => {
     expect(privacy).toContain("What we collect");
     expect(privacy).toContain("measurement ID G-750GW6BXSR");
     expect(privacy).toContain("googletagmanager.com");
-    expect(privacy).toContain("only when the hostname is j-chain.net or www.j-chain.net");
+    expect(privacy).toContain("only when the hostname is <code>j-chain.net</code> or <code>www.j-chain.net</code>");
     expect(privacy).not.toContain("We use no advertising or analytics trackers");
     // Browser smoke (axe scrollable-region-focusable): a table that scrolls on a phone is reachable by keyboard.
     // Each region is named after the heading above it, so names do not repeat (axe landmark-unique).

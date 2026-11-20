@@ -4,6 +4,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CAST, castForHour, parseCast, type CastMember } from "../src/cast";
 import { homeDocument } from "../src/home-page";
 import { GA_LOADER_SRC, GA_LOADER_TAG } from "../src/html";
+import { badLinkPage, confirmLinkPage } from "../src/account-pages";
+import { connectorUploadMessage, connectorUploadPage } from "../src/oauth-pages";
 import { HTML_CSP } from "../src/http";
 import { STRUCTURED_DATA_JSON, SOCIAL_PROFILES } from "../src/structured-data";
 import { call, resetAndSeed, UUID_V7, withoutShellScripts } from "./harness";
@@ -411,6 +413,17 @@ describe("homepage cast rotation", () => {
 });
 
 describe("GA4 loader", () => {
+  it("omits the first-party loader on sign-in confirmation and connector-upload pages", () => {
+    const confirm = confirmLinkPage("sl_testtokenvalue0000000000");
+    const bad = badLinkPage();
+    const upload = connectorUploadPage("cu_testtokenvalue0000000000", 1024 * 1024);
+    const message = connectorUploadMessage("This upload link expired or was already used. Ask your agent for a new one.");
+    for (const html of [confirm, bad, upload, message]) {
+      expect(html).not.toContain(GA_LOADER_TAG);
+      expect(html).not.toContain("ga4-v1.js");
+    }
+  });
+
   it("serves a first-party file that injects gtag only on the production hosts", async () => {
     const response = await call(GA_LOADER_SRC);
     expect(response.status).toBe(200);
