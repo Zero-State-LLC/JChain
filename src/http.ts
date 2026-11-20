@@ -44,12 +44,14 @@ export function characterLength(value: string): number {
 export const SECRET_TEXT = /(?:jc|up|mt|mr|ss|sl|oc|cu)_[A-Za-z0-9_-]{20,}|-----BEGIN/;
 
 // script-src allows the first-party GA loader ('self') and gtag.js on www.googletagmanager.com.
+// img-src also allows that host: after #322, production browser-smoke saw GA4 image beacons
+// (/td and /a) blocked under img-src 'self'. No other GA image hosts were observed.
 // The sha256 source is the shell's inline Organization/WebSite JSON-LD (src/structured-data.ts),
 // so that data block is not an inline-script violation. No unsafe-inline, no unsafe-eval, and no
 // script-src host wildcard. If STRUCTURED_DATA_JSON changes, replace this hash; home.test.ts checks it.
 // Search Console still shows impressions for http://j-chain.net/privacy. Always Use HTTPS is a
 // Cloudflare zone setting and is not changed here.
-export const HTML_CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; img-src 'self'; style-src 'self'; script-src 'self' https://www.googletagmanager.com 'sha256-TX/MZ89DRpIO2nfcOlaI7Iq4HvOJu+75mftR/ezXKYc='; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-ancestors 'none'";
+export const HTML_CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; img-src 'self' https://www.googletagmanager.com; style-src 'self'; script-src 'self' https://www.googletagmanager.com 'sha256-TX/MZ89DRpIO2nfcOlaI7Iq4HvOJu+75mftR/ezXKYc='; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-ancestors 'none'";
 export const HOME_CSP = HTML_CSP;
 
 // A sign-in link is single use. Application logs keep the path and drop the token.
