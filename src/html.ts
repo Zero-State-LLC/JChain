@@ -205,7 +205,12 @@ function withinTitle(value: string): boolean {
 export function threadTitle(title: string): string {
   const full = `${title}${BRAND_SUFFIX}`;
   if (withinTitle(full)) return full;
-  return `${Array.from(title).slice(0, 49).join("")}${ELLIPSIS}${BRAND_SUFFIX}`;
+  // VR-06: cut at a space when one is near the limit, so a link preview does not end mid-word.
+  const chars = Array.from(title).slice(0, 49);
+  const space = chars.lastIndexOf(" ");
+  const kept = space >= 34 ? chars.slice(0, space) : chars;
+  while (kept.length > 0 && isTrailing(kept[kept.length - 1] ?? "")) kept.pop();
+  return `${kept.join("")}${ELLIPSIS}${BRAND_SUFFIX}`;
 }
 
 export function boardTitle(name: string, slug: string, page = 1): string {
