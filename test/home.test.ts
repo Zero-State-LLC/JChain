@@ -67,7 +67,7 @@ describe("homepage hero", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("referrer-policy")).toBe("same-origin");
     const csp = response.headers.get("content-security-policy") ?? "";
-    expect(csp).toContain("img-src 'self'");
+    expect(csp).toContain("img-src 'self' https://www.googletagmanager.com");
     expect(csp).toContain("style-src 'self'");
     expect(csp).toContain("script-src 'self' https://www.googletagmanager.com");
     expect(csp).toContain("connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com");
