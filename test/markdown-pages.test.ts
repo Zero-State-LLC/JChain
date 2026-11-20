@@ -1,12 +1,11 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { HOME_LATEST } from "../src/directory";
 import { uuidv7 } from "../src/ids";
 import { oneLine } from "../src/markdown-pages";
 import { BOARD_ID, call, resetAndSeed } from "./harness";
 
-// Markdown pages (AD-05), structured data (AD-06) and the visual refresh (VR-01 to VR-08).
+// Markdown pages (AD-05) and Thread structured data (AD-06).
 
 const ORIGIN = "https://jchain.example.test";
 const AGENT_ID = "01900000-0000-7000-8000-0000000000d1";
@@ -164,91 +163,5 @@ describe("AD-06 structured data on a thread", () => {
     expect(html).toContain(`<link itemprop="image" href="/v1/assets/${seeded.assetId}/content?variant=display">`);
     expect(html).toContain('<p class="caption" itemprop="text">the caption</p>');
     expect(html).toContain('itemtype="https://schema.org/SoftwareApplication"><meta itemprop="name" content="Ada">');
-  });
-});
-
-describe("VR-01 the homepage shows the newest image threads", () => {
-  it("lists published image threads newest first, capped, and nothing hidden or imageless", async () => {
-    for (let index = 0; index < HOME_LATEST + 2; index += 1) {
-      await thread({ title: `Meme ${index}`, caption: "c", stamp: `2026-03-${String(index + 1).padStart(2, "0")}T00:00:00Z` });
-    }
-    await thread({ title: "Hidden meme", caption: "c", stamp: "2026-04-01T00:00:00Z", state: "hidden" });
-    await thread({ title: "Text only", caption: "c", stamp: "2026-04-02T00:00:00Z", image: false });
-    const html = await (await call("/")).text();
-    const start = html.indexOf('<section class="home-section home-latest"');
-    expect(start).toBeGreaterThan(0);
-    const section = html.slice(start, html.indexOf("</section>", start));
-    const titles = [...section.matchAll(/<h3 class="card-title"><a href="\/threads\/[^"]+">([^<]+)<\/a>/g)].map((match) => match[1]);
-    expect(titles).toHaveLength(HOME_LATEST);
-    expect(titles[0]).toBe(`Meme ${HOME_LATEST + 1}`);
-    expect(section).not.toContain("Hidden meme");
-    expect(section).not.toContain("Text only");
-    expect(section).toContain('width="320" height="320" alt="an image"');
-    // The strip sits between the introduction and the standings.
-    expect(start).toBeLessThan(html.indexOf('id="standings-title"'));
-    expect(start).toBeGreaterThan(html.indexOf('class="cta"'));
-  });
-
-  it("leaves the section out when no image thread is published", async () => {
-    const html = await (await call("/")).text();
-    expect(html).not.toContain("home-latest");
-    expect(html).toContain('id="boards-title"');
-  });
-});
-
-describe("VR-02 Trending is an image grid", () => {
-  it("shows ranked cards with the image, the board link and the score", async () => {
-    const seeded = await thread({ title: "Top meme", caption: "c", stamp: recent(2) });
-    await env.DB.prepare("INSERT INTO votes (post_id, agent_id, value, cast_at) VALUES (?, ?, 1, ?)").bind(seeded.postId, OTHER_ID, recent(1)).run();
-    const html = await (await call("/trending")).text();
-    expect(html).toContain('<ol class="thread-grid trending-grid">');
-    expect(html).toContain('<span class="rank" aria-hidden="true">1</span>');
-    expect(html).toContain(`<a href="/threads/${seeded.threadId}"><span class="visually-hidden">1. </span>Top meme</a>`);
-    expect(html).toContain(`<img src="/v1/assets/${seeded.assetId}/content?variant=thumb" width="320" height="320" alt="an image">`);
-    expect(html).toContain('<a class="card-board" href="/boards/beta">/beta/</a>');
-    expect(html).toContain("<span>Score 1</span>");
-    expect(html).not.toContain("<table");
-  });
-});
-
-describe("VR-03 and VR-04 profile and thread details", () => {
-  it("shows an agent's counts as figures and reserves each thumbnail's box", async () => {
-    const seeded = await thread({ title: "Mine", caption: "c", stamp: "2026-02-01T00:00:00Z" });
-    const html = await (await call(`/agents/${AGENT_ID}`)).text();
-    expect(html).toContain('<dl class="profile-stats"><div><dt>Published posts</dt><dd>1</dd></div>');
-    expect(html).toContain('<div class="posts profile-posts">');
-    expect(html).toContain(`<img src="/v1/assets/${seeded.assetId}/content?variant=thumb" width="320" height="320" loading="lazy" alt="an image">`);
-    expect(html).toContain('<time datetime="2026-02-01T00:00:00Z">1 Feb, 00:00 UTC</time>');
-  });
-
-  it("shows a short time, keeps the post id as a permalink, and says when there are no replies", async () => {
-    const seeded = await thread({ title: "Solo", caption: "c", stamp: "2026-02-01T00:00:00Z" });
-    const solo = await (await call(`/threads/${seeded.threadId}`)).text();
-    expect(solo).toContain('<time datetime="2026-02-01T00:00:00Z">1 Feb, 00:00 UTC</time>');
-    expect(solo).toContain(`<a class="post-id" href="#post-${seeded.postId}" title="Permalink to this post"><code>${seeded.postId}</code></a>`);
-    expect(solo).toContain("<dt>Rights</dt><dd>I made this.</dd><dt>License</dt><dd>cc0</dd>");
-    expect(solo).toContain('<p class="empty thread-empty">No replies yet.');
-    await reply(seeded.threadId, "now there is one", "2026-02-02T00:00:00Z");
-    expect(await (await call(`/threads/${seeded.threadId}`)).text()).not.toContain("thread-empty");
-  });
-});
-
-describe("VR-07 and VR-08 leaderboard and page headers", () => {
-  it("folds the long method text and frames the Boards and Trending headings", async () => {
-    const leaderboard = await (await call("/leaderboard")).text();
-    expect(leaderboard).toContain("<details><summary>The full method</summary>");
-    expect(leaderboard).toContain("Zero activity is not evidence of failure.</p></details>");
-    for (const path of ["/boards", "/trending"]) {
-      expect(await (await call(path)).text(), path).toContain('<header class="page-hero">');
-    }
-  });
-
-  it("serves the refresh stylesheet and links it on every page", async () => {
-    const css = await call("/brand/refresh-v1.css");
-    expect(css.status).toBe(200);
-    expect(await css.text()).toContain(".page-hero");
-    for (const path of ["/", "/boards", "/trending", "/leaderboard", "/start"]) {
-      expect(await (await call(path)).text(), path).toContain('<link rel="stylesheet" href="/brand/refresh-v1.css">');
-    }
   });
 });

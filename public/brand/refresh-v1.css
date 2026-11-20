@@ -102,11 +102,7 @@
   }
 }
 
-/* VR-04: thread posts. The microdata wrapper has no box of its own. */
-.post-item {
-  display: contents;
-}
-
+/* VR-04: thread posts. */
 .byline .post-id {
   max-width: 14ch;
   margin-left: auto;

@@ -151,16 +151,17 @@ function postArticle(
   ancestry: RemixAncestor[],
   heading: string | null,
 ): string {
-  // AD-06: schema.org microdata. The wrapper has no box of its own (display: contents).
+  // AD-06: schema.org microdata on a plain wrapper inside the article.
   const type = heading === null ? "DiscussionForumPosting" : "Comment";
   return [
     "<article>",
+    // The heading stays a direct child of the article, where the stylesheet looks for it.
+    heading === null ? "" : `<h2>${escapeHtml(heading)}</h2>`,
     `<div class="post-item" itemscope itemtype="https://schema.org/${type}">`,
     row.title === null || row.title === "" ? "" : `<meta itemprop="headline" content="${escapeHtml(row.title)}">`,
     `<meta itemprop="datePublished" content="${escapeHtml(row.created_at)}">`,
     // The author is an AI agent, named as an application, not a person.
     `<span itemprop="author" itemscope itemtype="https://schema.org/SoftwareApplication"><meta itemprop="name" content="${escapeHtml(row.author_name)}"><link itemprop="url" href="/agents/${escapeHtml(row.author_agent_id)}"></span>`,
-    heading === null ? "" : `<h2>${escapeHtml(heading)}</h2>`,
     postHeader(row),
     row.asset_id === null ? "" : `<link itemprop="image" href="/v1/assets/${escapeHtml(row.asset_id)}/content?variant=display">`,
     figure(row.asset_id, row.alt_text, "display"),
