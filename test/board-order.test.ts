@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { encodeCursor } from "../src/browse";
 import { utcSeconds, uuidv7 } from "../src/ids";
-import { ADMIN, BOARD_ID, OPERATOR, STAFF, call, resetAndSeed } from "./harness";
+import { ADMIN, BOARD_ID, OPERATOR, STAFF, call, resetAndSeed, withoutShellScripts } from "./harness";
 
 // Danny, 2026-10-24: "Add Active tab" (New stays the default, Active sorts by the latest bump,
 // 300-reply bump limit) and "build all" (Admin pins, one per Board). AT-79 to AT-82.
@@ -37,7 +37,7 @@ describe("AT-79 the New and Active orders", () => {
     expect(pageTitles(page)).toEqual(["Thread 3", "Thread 2", "Thread 1"]);
     const tabs = page.match(/<nav class="tabs" aria-label="Thread order">(.*?)<\/nav>/)?.[1] ?? "";
     expect(tabs).toBe('<a href="/boards/beta" aria-current="page">New</a><a href="/boards/beta?sort=active">Active</a>');
-    expect(page).not.toContain("<script");
+    expect(withoutShellScripts(page)).not.toContain("<script");
     expect(pageTitles(await html("/boards/beta?sort=new"))).toEqual(["Thread 3", "Thread 2", "Thread 1"]);
   });
 
@@ -439,7 +439,7 @@ function pageTitles(page: string): string[] {
 async function html(pathname: string): Promise<string> {
   const response = await call(pathname);
   expect(response.status).toBe(200);
-  expect(response.headers.get("content-security-policy")).toContain("script-src 'none'");
+  expect(response.headers.get("content-security-policy")).toContain("script-src 'self' https://www.googletagmanager.com");
   return response.text();
 }
 

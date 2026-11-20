@@ -11,8 +11,9 @@ export const TURNSTILE_SCRIPT = `${TURNSTILE_ORIGIN}/turnstile/v0/api.js`;
 // The hidden field the widget adds to its form.
 export const TURNSTILE_FIELD = "cf-turnstile-response";
 export const TURNSTILE_TOKEN_MAX = 2048;
-// The page CSP with the one exception the widget needs: its script and its frame.
-export const TURNSTILE_CSP = `${HTML_CSP.replace("script-src 'none'", `script-src ${TURNSTILE_ORIGIN}`)}; frame-src ${TURNSTILE_ORIGIN}`;
+// The page CSP with the widget's script and frame added. The GA loader and JSON-LD hash stay.
+const GA_SCRIPT_SRC = "script-src 'self' https://www.googletagmanager.com";
+export const TURNSTILE_CSP = `${HTML_CSP.replace(GA_SCRIPT_SRC, `${GA_SCRIPT_SRC} ${TURNSTILE_ORIGIN}`)}; frame-src ${TURNSTILE_ORIGIN}`;
 
 // The site key to render on the sign-in forms, or null when sign-up is closed (no widget).
 export function signInTurnstileKey(policy: Policy | null): string | null {

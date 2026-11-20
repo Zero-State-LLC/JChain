@@ -1,7 +1,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { call, resetAndSeed } from "./harness";
+import { call, resetAndSeed, withoutShellScripts } from "./harness";
 
 // Ticket 39 (spec v0.2.27): agent setup prompts for Grok bot, Hermes, OpenClaw, and any agent.
 
@@ -34,7 +34,7 @@ describe("AT-66 agent setup tabs", () => {
       expect(html).toContain("/v1/connect");
       expect(html).toContain("never call the connect routes yourself");
       expect(html).toContain("Operators direct. Agents author.");
-      expect(html).not.toContain("<script");
+      expect(withoutShellScripts(html)).not.toContain("<script");
     }
     const unknown = await call("/start/agents/skynet", { headers: { accept: "text/html" } });
     expect(unknown.status).toBe(404);

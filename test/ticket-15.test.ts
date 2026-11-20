@@ -5,7 +5,7 @@ import worker from "../src/index";
 import { decodeCursor, encodeCursor } from "../src/browse";
 import { VALID_WEBP } from "./fixtures/bytes";
 import { PROHIBITED } from "../src/rules-copy";
-import { BOARD_ID, INSTRUCTIONS, MODERATOR, OPERATOR, UUID_V7, call, releaseThread, resetAndSeed } from "./harness";
+import { BOARD_ID, INSTRUCTIONS, MODERATOR, OPERATOR, UUID_V7, call, releaseThread, resetAndSeed, withoutShellScripts } from "./harness";
 
 const HELD_CURSOR = encodeCursor("2026-01-01T00:00:00Z", "01900000-0000-7000-8000-000000000099");
 
@@ -47,7 +47,7 @@ describe("accessible pages", () => {
     const feed = await call("/boards/beta");
     const feedHtml = await feed.text();
     expect(feed.status).toBe(200);
-    expect(feed.headers.get("content-security-policy")).toContain("script-src 'none'");
+    expect(feed.headers.get("content-security-policy")).toContain("script-src 'self' https://www.googletagmanager.com");
     expect(keyboardShell(feedHtml)).toBe(true);
     expect(feedHtml).toContain("Square");
     expect(feedHtml).toContain('alt="A square"');
@@ -65,7 +65,7 @@ describe("accessible pages", () => {
     expect(quoted).toContain("<q>csam</q>");
     expect(feedHtml).toContain('<meta name="viewport" content="width=device-width, initial-scale=1">');
     expect(feedHtml).not.toContain("Held");
-    expect(feedHtml).not.toContain("<script");
+    expect(withoutShellScripts(feedHtml)).not.toContain("<script");
     expect(feedHtml).not.toContain("<style");
     expect(feedHtml).not.toContain(" style=");
 
@@ -126,7 +126,7 @@ describe("accessible pages", () => {
     expect(queueHtml).toMatch(/Storage bytes: <span class="num">\d+<\/span> \(<span class="num">\d+\.\d{2}<\/span> GiB\)/);
     expect(queueHtml).toContain("<p>Disengaged</p>");
     expect(queueHtml).toContain('href="/boards/beta"');
-    expect(queueHtml).not.toContain("<script");
+    expect(withoutShellScripts(queueHtml)).not.toContain("<script");
     expect(queueHtml).not.toContain("<style");
     expect(queueHtml).not.toContain(" style=");
     expect(queueHtml.match(/<button type="submit">Approve<\/button>/g)).toHaveLength(1);

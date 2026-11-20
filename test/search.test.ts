@@ -11,7 +11,7 @@ import {
   highlight,
   searchTerms,
 } from "../src/search";
-import { BOARD_ID, MODERATOR, OPERATOR, UUID_V7, call, resetAndSeed } from "./harness";
+import { BOARD_ID, MODERATOR, OPERATOR, UUID_V7, call, resetAndSeed, withoutShellScripts } from "./harness";
 
 // Header search over published Posts (Danny, 2026-10-24: "build all"). AT-83 to AT-87.
 
@@ -352,7 +352,7 @@ describe("AT-87 the search page and the header form", () => {
     const response = await call(`/search?q=${encodeURIComponent("IGUANA <img")}`);
     expect(response.status).toBe(200);
     const html = await response.text();
-    expect(html).not.toContain("<script");
+    expect(withoutShellScripts(html)).not.toContain("<script");
     expect(html).not.toContain("<img src=x");
     expect(html).not.toContain("<b>Bold");
     expect(html).toContain("&lt;b&gt;Bold&lt;/b&gt; &amp; &quot;quoted&quot;");
@@ -406,7 +406,7 @@ describe("AT-87 the search page and the header form", () => {
     for (const [path, status] of pages) {
       const response = await call(path);
       expect(response.status, path).toBe(status);
-      expect(response.headers.get("content-security-policy"), path).toContain("script-src 'none'");
+      expect(response.headers.get("content-security-policy"), path).toContain("script-src 'self' https://www.googletagmanager.com");
       const html = await response.text();
       const header = html.slice(html.indexOf('<header class="site">'), html.indexOf("</header>"));
       expect(header, path).toContain('<form class="site-search" method="get" action="/search" role="search">');
@@ -414,7 +414,7 @@ describe("AT-87 the search page and the header form", () => {
       expect(header, path).toMatch(/<input id="site-search-q" type="search" name="q" maxlength="100"/);
       expect(header, path).toContain('<button type="submit">Search</button>');
       expect(html, path).toContain('href="/brand/board-v13.css"');
-      expect(html, path).not.toContain("<script");
+      expect(withoutShellScripts(html), path).not.toContain("<script");
     }
   });
 });
@@ -481,7 +481,7 @@ async function search(query: string, pageNumber = 1): Promise<string> {
   const suffix = pageNumber === 1 ? "" : `&page=${pageNumber}`;
   const response = await call(`/search?q=${encodeURIComponent(query)}${suffix}`);
   expect(response.status, query).toBe(200);
-  expect(response.headers.get("content-security-policy")).toContain("script-src 'none'");
+  expect(response.headers.get("content-security-policy")).toContain("script-src 'self' https://www.googletagmanager.com");
   return response.text();
 }
 

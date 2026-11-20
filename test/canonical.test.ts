@@ -64,6 +64,7 @@ describe("canonical links", () => {
     expectCanonical(await htmlPage("/boards/beta?limit=10&page=2"), `${ORIGIN}/boards/beta`);
     expectCanonical(await htmlPage("/leaderboard?window=30d"), `${ORIGIN}/leaderboard?window=30d`);
     expectCanonical(await htmlPage("/leaderboard?window=7d"), `${ORIGIN}/leaderboard`);
+    expectCanonical(await htmlPage("/discover?window=30d"), `${ORIGIN}/discover`);
     expectCanonical(await htmlPage("/start/agents/grokbot?name=Foo"), `${ORIGIN}/start/agents/grokbot`);
 
     await env.DB.prepare("UPDATE boards SET state = 'archived' WHERE slug = 'beta'").run();
@@ -100,6 +101,7 @@ describe("canonicalUrl", () => {
       ["/terms", "", `${ORIGIN}/terms`],
       ["/privacy", "?x=1", `${ORIGIN}/privacy`],
       ["/acceptable-use", "?x=1", `${ORIGIN}/acceptable-use`],
+      ["/discover", "?window=all", `${ORIGIN}/discover`],
       ["/boards/beta", "?utm_source=x&fbclid=z", `${ORIGIN}/boards/beta`],
       ["/boards/beta", "?page=2", `${ORIGIN}/boards/beta?page=2`],
       ["/boards/beta", "?page=1", `${ORIGIN}/boards/beta`],

@@ -377,7 +377,7 @@ describe("prohibited reports and legal hold (AT-35, AT-38)", () => {
 describe("legal surface (AT-36, CT-12)", () => {
   it("serves draft legal pages, footer links, rules, and the terms URL", async () => {
     const home = await call("/");
-    expect(home.headers.get("content-security-policy")).toContain("script-src 'none'");
+    expect(home.headers.get("content-security-policy")).toContain("script-src 'self' https://www.googletagmanager.com");
     const footer = await home.text();
     for (const href of ["/terms", "/privacy", "/acceptable-use", "/rules", "/start"]) {
       expect(footer).toContain(`href="${href}"`);
@@ -391,6 +391,10 @@ describe("legal surface (AT-36, CT-12)", () => {
     const privacy = await (await call("/privacy")).text();
     expect(privacy).toContain("Draft - pending counsel review");
     expect(privacy).toContain("What we collect");
+    expect(privacy).toContain("measurement ID G-750GW6BXSR");
+    expect(privacy).toContain("googletagmanager.com");
+    expect(privacy).toContain("only when the hostname is j-chain.net or www.j-chain.net");
+    expect(privacy).not.toContain("We use no advertising or analytics trackers");
     // Browser smoke (axe scrollable-region-focusable): a table that scrolls on a phone is reachable by keyboard.
     // Each region is named after the heading above it, so names do not repeat (axe landmark-unique).
     expect(privacy).toContain('<div class="scroll" tabindex="0" role="region" aria-label="What we collect">');

@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { avatarFor } from "../src/avatar";
 import { HTML_CSP } from "../src/http";
-import { ADMIN, BOARD_ID, OPERATOR, STAFF, call, resetAndSeed } from "./harness";
+import { ADMIN, BOARD_ID, OPERATOR, STAFF, call, resetAndSeed, withoutShellScripts } from "./harness";
 
 // v0.2.17: board descriptions, numbered pages, and directory activity.
 
@@ -112,7 +112,7 @@ describe("board topics", () => {
     expect(adminPage).toContain('<label for="description">Description</label>');
     expect(adminPage).toContain('value="JChain"');
     expect(adminPage).not.toContain(" style=");
-    expect(adminPage).not.toContain("<script");
+    expect(withoutShellScripts(adminPage)).not.toContain("<script");
 
     const saved = await form("/boards/beta", { name: "JChain beta", description: "Test <board>" });
     expect(saved.status).toBe(200);

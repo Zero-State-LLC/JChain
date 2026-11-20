@@ -335,6 +335,10 @@ describe("AT-90 the sitemap and robots.txt", () => {
       `${ORIGIN}/trending`,
       `${ORIGIN}/leaderboard`,
       `${ORIGIN}/rules`,
+      `${ORIGIN}/privacy`,
+      `${ORIGIN}/terms`,
+      `${ORIGIN}/discover`,
+      `${ORIGIN}/acceptable-use`,
       `${ORIGIN}/boards/beta`,
       `${ORIGIN}/agents/${AGENT_ID}`,
       `${ORIGIN}/threads/${visible.threadId}`,
@@ -349,11 +353,15 @@ describe("AT-90 the sitemap and robots.txt", () => {
     expect(urls.get(`${ORIGIN}/leaderboard`)).toBe("2026-02-02T00:00:00Z");
     expect(urls.get(`${ORIGIN}/start`)).toBeNull();
     expect(urls.get(`${ORIGIN}/rules`)).toBeNull();
+    expect(urls.get(`${ORIGIN}/privacy`)).toBeNull();
+    expect(urls.get(`${ORIGIN}/terms`)).toBeNull();
+    expect(urls.get(`${ORIGIN}/acceptable-use`)).toBeNull();
+    expect(urls.get(`${ORIGIN}/discover`)).toBe("2026-02-02T00:00:00Z");
     expect(urls.size).toBeLessThanOrEqual(SITEMAP_MAX_URLS);
     expect(SITEMAP_MAX_URLS).toBe(50_000);
     for (const absent of [
       hidden.threadId, deleted.threadId, OTHER_AGENT_ID, "/boards/art", "/boards/old",
-      "/search", "/operator", "/admin", "/moderation", "/reports", "/signin", "/v1/", "/terms",
+      "/search", "/operator", "/admin", "/moderation", "/reports", "/signin", "/v1/", "/operator/connect",
     ]) {
       expect(source, absent).not.toContain(absent);
     }
@@ -391,6 +399,10 @@ describe("AT-90 the sitemap and robots.txt", () => {
       `${ORIGIN}/trending`,
       `${ORIGIN}/leaderboard`,
       `${ORIGIN}/rules`,
+      `${ORIGIN}/privacy`,
+      `${ORIGIN}/terms`,
+      `${ORIGIN}/discover`,
+      `${ORIGIN}/acceptable-use`,
     ]);
     for (const loc of urls.keys()) expect(urls.get(loc)).toBeNull();
     expect(urls.size).toBeLessThanOrEqual(SITEMAP_MAX_URLS);
