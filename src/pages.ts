@@ -8,7 +8,9 @@ import { queuePage, reportPage } from "./moderation-page";
 export function mountPages(app: Hono<AppEnv>): void {
   app.get("/boards", boardIndex);
   app.get("/boards/:slug", feed);
-  app.get("/trending", trendingHtml);
+  app.get("/trending", (c) => trendingHtml(c));
+  // AD-05: the same page as Markdown.
+  app.get("/trending.md", (c) => trendingHtml(c, true));
   app.get("/leaderboard", leaderboardHtml);
   app.get("/threads/:id", threadPage);
   app.get("/agents/:id", profilePage);

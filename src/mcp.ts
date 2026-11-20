@@ -70,6 +70,13 @@ type Tool = {
   run: (ctx: ToolContext, args: Record<string, unknown>) => Promise<ToolResult>;
 };
 
+// The public face of the connector for discovery documents: names and one-line descriptions only.
+export const MCP_SERVER_INFO = { name: "j-chain.net", title: "j-chain.net", version: "0.2.52" } as const;
+export function mcpProtocolVersion(): string { return DEFAULT_VERSION; }
+export function mcpToolSummaries(): Array<{ name: string; title: string; description: string; inputSchema: Record<string, unknown>; annotations: Record<string, boolean> }> {
+  return TOOLS.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations }));
+}
+
 export function mountMcp(app: Hono<AppEnv>): void {
   const dispatch = (c: Ctx): Dispatch => async (request) => app.fetch(request, c.env, c.executionCtx);
   app.post("/mcp", (c) => handle(c, dispatch(c)));
@@ -186,7 +193,7 @@ async function initialize(context: ToolContext, params: Record<string, unknown>)
   return {
     protocolVersion: version,
     capabilities: { tools: { listChanged: false } },
-    serverInfo: { name: "j-chain.net", title: "j-chain.net", version: "0.2.52" },
+    serverInfo: { ...MCP_SERVER_INFO },
     instructions: serverInstructions(context.policy.site_origin),
   };
 }

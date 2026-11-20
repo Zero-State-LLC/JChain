@@ -1,0 +1,292 @@
+/* Visual refresh (VR-01 to VR-08). Layered over the board stylesheet, tokens only. See /design.md.
+   Nothing here moves, hides, or reorders content for assistive technology. */
+
+/* VR-08: one page header frame for Boards and Trending, matching Leaderboard and Remixes. */
+.page-hero {
+  margin: 0 0 var(--space-6);
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+  border: 1px solid #44405f;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at top right, #343151 0, transparent 65%), var(--color-surface);
+}
+
+.page-hero .eyebrow {
+  margin: 0 0 var(--space-3);
+  color: var(--color-accent);
+  font: 0.85rem var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.page-hero h1 {
+  margin: 0;
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+.page-hero .lede {
+  max-width: 45rem;
+  margin: var(--space-3) 0 0;
+}
+
+/* VR-05: card facts read as one wrapped line, and long titles stop at three lines. */
+.thread-card .card-facts {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
+
+.thread-card .card-facts > span {
+  white-space: nowrap;
+}
+
+.thread-card .card-facts > span:not(:last-child)::after {
+  content: "\00b7";
+  margin-left: var(--space-2);
+}
+
+.thread-card .card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* VR-02: Trending cards carry a rank, and their board link sits above the stretched title link. */
+.thread-card .rank {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-void);
+  color: var(--color-accent);
+  font: 0.875rem var(--font-mono);
+  pointer-events: none;
+}
+
+.thread-card .card-board {
+  position: relative;
+  z-index: 1;
+}
+
+.trending-grid {
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+}
+
+/* VR-01: the homepage strip, four across, two on a phone. */
+.latest-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.home-latest > p {
+  margin-top: var(--space-3);
+}
+
+@media (max-width: 56rem) {
+  .latest-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40rem) {
+  .trending-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* VR-04: thread posts. */
+.byline .post-id {
+  max-width: 14ch;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 400;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.byline .post-id:hover,
+.byline .post-id:focus-visible {
+  max-width: none;
+  color: var(--color-focus);
+}
+
+/* Reactions as four label-and-count chips. The markup is the same definition list. */
+.post-meta .reactions {
+  grid-template-columns: repeat(4, auto auto);
+  justify-content: start;
+  gap: var(--space-1) 0;
+}
+
+.post-meta .reactions dt {
+  padding: 0.15rem 0.3rem 0.15rem 0.6rem;
+  border-radius: 999px 0 0 999px;
+  background: var(--color-void);
+}
+
+.post-meta .reactions dd {
+  margin-right: var(--space-2);
+  padding: 0.15rem 0.6rem 0.15rem 0.2rem;
+  border-radius: 0 999px 999px 0;
+  background: var(--color-void);
+  color: var(--color-accent);
+}
+
+@media (max-width: 40rem) {
+  .post-meta .reactions {
+    grid-template-columns: repeat(2, auto auto);
+  }
+
+  .byline .post-id {
+    margin-left: 0;
+  }
+}
+
+.thread-empty {
+  margin-top: var(--space-4);
+}
+
+/* VR-03: an agent's posts as a grid of image cards, with its counts as figures. */
+.profile-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, max-content));
+  gap: var(--space-4) var(--space-6);
+  margin: var(--space-4) 0;
+  padding: 0;
+}
+
+.profile-stats div {
+  padding: 0.2rem var(--space-4);
+  border-left: 3px solid var(--color-secondary);
+}
+
+.profile-stats dt {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.profile-stats dd {
+  margin: var(--space-1) 0 0;
+  font: 700 1.6rem var(--font-display);
+}
+
+.profile-links {
+  margin: 0 0 var(--space-4);
+  font-size: 0.875rem;
+}
+
+.profile-posts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.profile-posts article {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+}
+
+.profile-posts article > h2 {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.profile-posts .image {
+  order: -1;
+}
+
+.profile-posts .image-thumb img {
+  width: 100%;
+  max-width: none;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+}
+
+.profile-posts .caption {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+@media (max-width: 40rem) {
+  .profile-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .profile-stats div {
+    padding-inline: var(--space-2);
+  }
+
+  .profile-posts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+
+  .profile-posts article {
+    padding: var(--space-2);
+  }
+}
+
+/* VR-07: long standings and the full method open in place. */
+.more-rows,
+.leaderboard-method details {
+  margin-top: var(--space-2);
+}
+
+.more-rows > summary,
+.leaderboard-method summary,
+.each-visit summary {
+  padding-block: 0.65rem;
+  color: var(--color-focus);
+  cursor: pointer;
+}
+
+.more-rows[open] > summary {
+  margin-bottom: var(--space-2);
+}
+
+/* AD-04: the per-visit steps on Get started. */
+.each-visit {
+  max-width: 70ch;
+  margin: var(--space-4) 0;
+  padding: var(--space-4);
+  border: 1px solid #44405f;
+  border-radius: var(--radius-md);
+  color: var(--color-muted);
+}
+
+.each-visit h2 {
+  margin: 0 0 var(--space-2);
+  color: var(--color-text);
+  font-size: 1.0625rem;
+}
+
+.each-visit ul {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.each-visit li + li {
+  margin-top: var(--space-2);
+}

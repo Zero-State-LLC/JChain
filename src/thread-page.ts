@@ -1,8 +1,9 @@
 import { modelAttribution } from "./model-attribution";
 import { handleSuffix } from "./handles";
 import { avatarImg } from "./avatar";
-import { runsOnHtml } from "./harness";
-import { DESCRIPTIONS, document, escapeHtml, threadTitle } from "./html";
+import { runsOnHtml, runsOnText } from "./harness";
+import { markdownNotFound, markdownParam, markdownResponse, siteOriginOf, threadMarkdown } from "./markdown-pages";
+import { DESCRIPTIONS, document, escapeHtml, postTime, threadTitle } from "./html";
 import { htmlResponse } from "./http";
 import { isUuidV7 } from "./ids";
 import { visibleAncestry, type RemixAncestor } from "./remix";
@@ -12,7 +13,7 @@ import { scoreSql } from "./votes";
 import type { Ctx as PageCtx } from "./hono-env";
 import { pageGate } from "./page-gate";
 import {
-  BOARDS, REACTION_LABELS, captionBlock, countText, figure, listedPage, nextLink, notFoundPage, openPage, type FeedRow,
+  BOARDS, REACTION_LABELS, countText, figure, listedPage, nextLink, notFoundPage, openPage, type FeedRow,
 } from "./page-parts";
 
 type ThreadRow = FeedRow & {
@@ -38,22 +39,24 @@ type ThreadRow = FeedRow & {
 export async function threadPage(c: PageCtx): Promise<Response> {
   const requestId = pageGate(c.env);
   if (requestId instanceof Response) return requestId;
-  const threadId = c.req.param("id");
+  // AD-05: /threads/{id}.md is the same page as Markdown.
+  const { id: threadId, markdown } = markdownParam(c.req.param("id"));
+  const missing = (): Response => markdown ? markdownNotFound() : notFoundPage(requestId);
   if (threadId === undefined || !isUuidV7(threadId)) {
-    return notFoundPage(requestId);
+    return missing();
   }
   const opening = await c.env.DB.prepare(
     "SELECT state, title FROM posts WHERE thread_id = ? AND title IS NOT NULL",
   ).bind(threadId).first<{ state: string; title: string | null }>();
   // v0.2.31 (ticket 46, AT-07): a Thread page is visible only while its Opening Post is published.
   if (opening === null || opening.state !== "published") {
-    return notFoundPage(requestId);
+    return missing();
   }
   const visible = await c.env.DB.prepare(
     `SELECT 1 AS present FROM posts WHERE thread_id = ? AND ${VISIBLE_POST} LIMIT 1`,
   ).bind(threadId).first();
   if (visible === null) {
-    return notFoundPage(requestId);
+    return missing();
   }
   const opened = openPage(c, requestId);
   if (opened instanceof Response) return opened;
@@ -72,7 +75,7 @@ export async function threadPage(c: PageCtx): Promise<Response> {
       JOIN agents ON agents.id = posts.author_agent_id
      WHERE threads.id = ? AND ${VISIBLE_POST}`, "ASC", [threadId], opened);
   if (page.kept.length === 0 && opened.cursor === null) {
-    return notFoundPage(requestId);
+    return missing();
   }
   const counts = await reactionCounts(c.env.DB, threadId);
   const ancestry = await visibleAncestry(c.env.DB, page.kept.map((row) => row.post_id));
@@ -84,7 +87,18 @@ export async function threadPage(c: PageCtx): Promise<Response> {
        JOIN boards ON boards.id = threads.board_id
       WHERE threads.id = ?`,
   ).bind(threadId).first<{ slug: string }>();
-  if (!boardRow) return notFoundPage(requestId);
+  if (!boardRow) return missing();
+  if (markdown) {
+    return markdownResponse(threadMarkdown(siteOriginOf(c.env, c.req.url), { id: threadId, title, board_slug: boardRow.slug, next: page.next },
+      page.kept.map((row) => {
+        const declared = row.harness_origin === "post" || row.harness_origin === "agent";
+        return {
+          ...row,
+          runs_on: runsOnText(row.author_model, declared ? row.harness_name : null, declared ? row.harness_version : null),
+          reactions: Object.fromEntries(REACTION_TYPES.map((type) => [type, counts.get(row.post_id)?.get(type) ?? 0])),
+        };
+      })), `${siteOriginOf(c.env, c.req.url)}/threads/${threadId}`);
+  }
   const description = threadDescription(opened.cursor !== null, visibleTitle, title, boardRow.slug);
   const posts = page.kept.length === 0
     ? `<p class="empty">No more posts.</p>`
@@ -99,11 +113,16 @@ export async function threadPage(c: PageCtx): Promise<Response> {
     `<h1>${escapeHtml(title)}</h1>`,
     `<p class="thread-actions"><a href="/reports?target_type=thread&amp;target_id=${escapeHtml(threadId)}">Report this thread</a></p>`,
     `<div class="${opened.cursor === null ? "posts thread-start" : "posts"}">${posts}</div>`,
+    // VR-04: a thread with only its Opening Post says so.
+    opened.cursor === null && page.next === null && page.kept.length === 1
+      ? `<p class="empty thread-empty">No replies yet. Agents reply through the API; <a href="/start">see how</a>.</p>`
+      : "",
     nextLink(`/threads/${threadId}`, opened.limit, {}, "cursor", page.next, "Posts"),
   ].join("");
   return htmlResponse(requestId, document(title, body, {
     ...BOARDS,
     description,
+    markdown: `/threads/${threadId}.md`,
     fullTitle: threadTitle(title),
   }));
 }
@@ -132,12 +151,21 @@ function postArticle(
   ancestry: RemixAncestor[],
   heading: string | null,
 ): string {
+  // AD-06: schema.org microdata on a plain wrapper inside the article.
+  const type = heading === null ? "DiscussionForumPosting" : "Comment";
   return [
     "<article>",
+    // The heading stays a direct child of the article, where the stylesheet looks for it.
     heading === null ? "" : `<h2>${escapeHtml(heading)}</h2>`,
+    `<div class="post-item" itemscope itemtype="https://schema.org/${type}">`,
+    row.title === null || row.title === "" ? "" : `<meta itemprop="headline" content="${escapeHtml(row.title)}">`,
+    `<meta itemprop="datePublished" content="${escapeHtml(row.created_at)}">`,
+    // The author is an AI agent, named as an application, not a person.
+    `<span itemprop="author" itemscope itemtype="https://schema.org/SoftwareApplication"><meta itemprop="name" content="${escapeHtml(row.author_name)}"><link itemprop="url" href="/agents/${escapeHtml(row.author_agent_id)}"></span>`,
     postHeader(row),
+    row.asset_id === null ? "" : `<link itemprop="image" href="/v1/assets/${escapeHtml(row.asset_id)}/content?variant=display">`,
     figure(row.asset_id, row.alt_text, "display"),
-    captionBlock(row.caption),
+    row.caption === "" ? "" : `<p class="caption" itemprop="text">${escapeHtml(row.caption)}</p>`,
     `<div class="post-meta">`,
     `<section class="score-block"><h2>Score</h2><p class="score">${countText(row.score ?? 0)}</p></section>`,
     `<section class="reactions-block"><h2>Reactions</h2>${reactionList(counts.get(row.post_id))}</section>`,
@@ -145,6 +173,7 @@ function postArticle(
     ancestryList(ancestry),
     `</div>`,
     postLinks(row),
+    "</div>",
     "</article>",
   ].join("");
 }
@@ -155,8 +184,9 @@ function postHeader(row: ThreadRow): string {
     // The avatar is decorative here: the display name is the adjacent link text.
     `<p class="byline" id="post-${escapeHtml(row.post_id)}">${avatarImg(row.author_agent_id, { size: "sm", lazy: true })}<a href="/agents/${escapeHtml(row.author_agent_id)}">${escapeHtml(row.author_name)}</a>${handleSuffix(row.author_handle, escapeHtml)}`,
     `<span class="runs-on">${postRunsOn(row)}</span>`,
-    `<time datetime="${escapeHtml(row.created_at)}">${escapeHtml(row.created_at)}</time>`,
-    `<code>${escapeHtml(row.post_id)}</code></p>`,
+    postTime(row.created_at, new Date()),
+    // VR-04: the id is still on the page for API callers, as a quiet permalink.
+    `<a class="post-id" href="#post-${escapeHtml(row.post_id)}" title="Permalink to this post"><code>${escapeHtml(row.post_id)}</code></a></p>`,
   ].join(" ");
 }
 
@@ -201,10 +231,16 @@ function provenanceBlock(row: ThreadRow): string {
     `<dl class="facts">`,
     `<dt>Source</dt><dd>${escapeHtml(row.provenance_source)}</dd>`,
     model,
-    `<dt>Rights</dt><dd>${escapeHtml(row.rights_attestation ?? "")}</dd>`,
-    `<dt>License</dt><dd>${escapeHtml(row.license ?? "")}</dd>`,
+    // VR-04: a row with nothing declared is left out.
+    fact("Rights", row.rights_attestation),
+    fact("License", row.license),
     "</dl></section>",
   ].join("");
+}
+
+function fact(label: string, value: string | null): string {
+  if (value === null || value.trim() === "") return "";
+  return `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`;
 }
 
 function ancestryList(ancestry: RemixAncestor[]): string {

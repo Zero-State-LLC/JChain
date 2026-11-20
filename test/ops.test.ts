@@ -97,7 +97,7 @@ describe("AT-45 health and version", () => {
 
 describe("R2 security headers", () => {
   it("adds both headers to a JSON error", async () => {
-    const response = await call("/v1/openapi.json");
+    const response = await call("/v1/agents/me");
     expect(response.status).toBe(401);
     expect(response.headers.get("content-type")).toContain("application/json");
     expectSecurity(response);

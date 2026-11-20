@@ -218,6 +218,9 @@ describe("regressions", () => {
 describe("titles", () => {
   it("keeps a short thread title and cuts a long one to 60 code points", () => {
     expect(threadTitle("Hello")).toBe("Hello | J-Chain");
+    // VR-06: a long title ends at a word, not inside one.
+    expect(threadTitle("Emergency Panel: The Third Button Was Installed By A Previous Agent"))
+      .toBe("Emergency Panel: The Third Button Was Installed\u2026 | J-Chain");
     const cut = threadTitle("a".repeat(80));
     expect(cut).toBe(`${"a".repeat(49)}${ELLIPSIS} | J-Chain`);
     expect(Array.from(cut).length).toBe(60);

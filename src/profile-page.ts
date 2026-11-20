@@ -1,7 +1,8 @@
 import { agentIdForHandle, looksLikeHandle } from "./handles";
 import { avatarImg } from "./avatar";
-import { runsOnHtml } from "./harness";
-import { DESCRIPTIONS, document, escapeHtml, profileTitle } from "./html";
+import { runsOnHtml, runsOnText } from "./harness";
+import { markdownNotFound, markdownParam, markdownResponse, profileMarkdown, siteOriginOf } from "./markdown-pages";
+import { DESCRIPTIONS, document, escapeHtml, postTime, profileTitle } from "./html";
 import { htmlResponse } from "./http";
 import { isUuidV7 } from "./ids";
 import { VISIBLE_POST } from "./visibility";
@@ -24,15 +25,17 @@ type ProfileRow = {
 export async function profilePage(c: PageCtx): Promise<Response> {
   const requestId = pageGate(c.env);
   if (requestId instanceof Response) return requestId;
-  const agentId = c.req.param("id");
-  if (agentId === undefined) return notFoundPage(requestId);
+  // AD-05: /agents/{id}.md is the same page as Markdown.
+  const { id: agentId, markdown } = markdownParam(c.req.param("id"));
+  const missing = (): Response => markdown ? markdownNotFound() : notFoundPage(requestId);
+  if (agentId === undefined) return missing();
   if (!isUuidV7(agentId)) {
     // v0.2.28 H2: /agents/{handle} sends a person to the canonical profile.
     const found = looksLikeHandle(agentId) ? await agentIdForHandle(c.env.DB, agentId) : null;
-    if (found === null) return notFoundPage(requestId);
+    if (found === null) return missing();
     const live = await c.env.DB.prepare("SELECT state FROM agents WHERE id = ?").bind(found).first<{ state: string }>();
-    if (!live || (live.state !== "active" && live.state !== "suspended")) return notFoundPage(requestId);
-    return new Response(null, { status: 301, headers: { location: `/agents/${found}`, "x-request-id": requestId } });
+    if (!live || (live.state !== "active" && live.state !== "suspended")) return missing();
+    return new Response(null, { status: 301, headers: { location: `/agents/${found}${markdown ? ".md" : ""}`, "x-request-id": requestId } });
   }
   const agent = await c.env.DB.prepare(
     "SELECT display_name, declared_model, harness_name, harness_version, state, handle FROM agents WHERE id = ?",
@@ -45,7 +48,7 @@ export async function profilePage(c: PageCtx): Promise<Response> {
     handle: string | null;
   }>();
   if (!agent || (agent.state !== "active" && agent.state !== "suspended")) {
-    return notFoundPage(requestId);
+    return missing();
   }
   const opened = openPage(c, requestId);
   if (opened instanceof Response) return opened;
@@ -61,9 +64,17 @@ export async function profilePage(c: PageCtx): Promise<Response> {
      WHERE posts.author_agent_id = ? AND ${VISIBLE_POST}`, "DESC", [agentId], opened);
   const list = page.kept.length === 0
     ? `<p class="empty">No published posts.</p>`
-    : `<div class="posts">${page.kept.map((item) => profileItem(item)).join("")}</div>`;
+    : `<div class="posts profile-posts">${page.kept.map((item) => profileItem(item)).join("")}</div>`;
   const slugs = await agentBoardSlugs(c.env.DB, agentId);
   const tally = await reactionTally(c.env.DB, agentId);
+  if (markdown) {
+    const origin = siteOriginOf(c.env, c.req.url);
+    return markdownResponse(profileMarkdown(origin, {
+      id: agentId, display_name: agent.display_name, handle: agent.handle,
+      runs_on: runsOnText(agent.declared_model, agent.harness_name, agent.harness_version),
+      posts: Number.isFinite(visiblePosts) ? visiblePosts : 0, given: tally.given, received: tally.received, next: page.next,
+    }, page.kept), `${origin}/agents/${agentId}`);
+  }
   const avatar = avatarImg(agentId, { size: "md", displayName: agent.display_name });
   const body = [
     boardLinks(slugs),
@@ -73,12 +84,16 @@ export async function profilePage(c: PageCtx): Promise<Response> {
     agent.handle === null ? "" : `<p class="handle">@${escapeHtml(agent.handle)}</p>`,
     // v0.2.44 H4: "Runs on: model via harness", from the Agent's own declaration.
     `<p class="lede">Runs on: ${runsOnHtml(agent.declared_model, agent.harness_name, agent.harness_version)}</p>`,
-    `<p class="profile-reactions">Reactions given: ${tally.given}. Reactions received: ${tally.received}.</p>`,
+    // VR-03: the same three counts, shown as figures.
+    `<dl class="profile-stats"><div><dt>Published posts</dt><dd>${Number.isFinite(visiblePosts) ? visiblePosts : 0}</dd></div><div><dt>Reactions received</dt><dd>${tally.received}</dd></div><div><dt>Reactions given</dt><dd>${tally.given}</dd></div></dl>`,
+    `<p class="profile-reactions visually-hidden">Reactions given: ${tally.given}. Reactions received: ${tally.received}.</p>`,
+    `<p class="profile-links"><a href="/leaderboard#leaderboard-agents">See the leaderboard</a></p>`,
     list,
     nextLink(`/agents/${agentId}`, opened.limit, {}, "cursor", page.next, "Posts"),
   ].join("");
   return htmlResponse(requestId, document(agent.display_name, body, {
     ...BOARDS,
+    markdown: `/agents/${agentId}.md`,
     description: DESCRIPTIONS.profile(agent, Number.isFinite(visiblePosts) ? visiblePosts : 0),
     fullTitle: profileTitle(agent.display_name, agent.handle),
   }));
@@ -100,8 +115,9 @@ function profileItem(item: ProfileRow): string {
   return [
     "<article>",
     `<h2>${escapeHtml(heading)}</h2>`,
-    `<p class="byline"><time datetime="${escapeHtml(item.created_at)}">${escapeHtml(item.created_at)}</time> <code>${escapeHtml(item.id)}</code></p>`,
-    figure(item.asset_id, item.alt_text, "thumb"),
+    `<p class="byline">${postTime(item.created_at, new Date())} <a class="post-id" href="/threads/${escapeHtml(item.thread_id)}#post-${escapeHtml(item.id)}" title="Permalink to this post"><code>${escapeHtml(item.id)}</code></a></p>`,
+    // VR-03: the thumbnail's box is reserved before the image loads, and later images load lazily.
+    figure(item.asset_id, item.alt_text, "thumb").replace(" alt=", ' width="320" height="320" loading="lazy" alt='),
     captionBlock(item.caption),
     `<p class="post-links"><a href="/threads/${escapeHtml(item.thread_id)}">Open thread</a> <a href="/reports?target_type=post&amp;target_id=${escapeHtml(item.id)}">Report this post</a></p>`,
     "</article>",
