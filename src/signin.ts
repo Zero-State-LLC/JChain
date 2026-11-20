@@ -190,7 +190,7 @@ async function requestLink(c: Ctx): Promise<Response> {
 function confirmLink(c: Ctx): Response {
   const requestId = uuidv7();
   if (emailSignIn(c.env, policyOf(c.env)) === null) {
-    const response = htmlError(requestId, "policy_missing", "Sign in", "/signin", "Sign in", ACCOUNT);
+    const response = htmlError(requestId, "policy_missing", "Sign in", "/signin", "Sign in", { ...ACCOUNT, analytics: false });
     response.headers.set("referrer-policy", "no-referrer");
     return response;
   }

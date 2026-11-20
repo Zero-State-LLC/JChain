@@ -3,9 +3,15 @@ import { env } from "cloudflare:workers";
 import worker from "../src/index";
 import { AUTHORSHIP_RULE_VERSION } from "../src/authorship";
 import { sha256Hex } from "../src/credential";
+import { GA_LOADER_TAG, STRUCTURED_DATA_TAG } from "../src/html";
 import { clearPublishingStop } from "../src/publishing-stop";
 import { clearNamedQuota, releaseThreadQuota } from "../src/quota";
 import { vi } from "vitest";
+
+// The shell's analytics loader and JSON-LD, so page tests still reject any other script.
+export function withoutShellScripts(html: string): string {
+  return html.replaceAll(GA_LOADER_TAG, "").replaceAll(STRUCTURED_DATA_TAG, "");
+}
 
 export const BOARD_ID = "01900000-0000-7000-8000-000000000001";
 export const OPERATOR_ID = "01900000-0000-7000-8000-000000000010";

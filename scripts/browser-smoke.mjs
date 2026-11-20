@@ -16,7 +16,7 @@
 //    `securitypolicyviolation` events, stylesheets, the body background, images after scrolling
 //    to the bottom, and horizontal overflow.
 // 2. An audit context with Playwright's `bypassCSP: true`, so axe-core can be injected with
-//    `page.addScriptTag({ content })` into pages served with `script-src 'none'`. Bypassing the
+//    `page.addScriptTag({ content })` into pages whose CSP does not allow inline scripts. Bypassing the
 //    CSP would hide violations, which is why the CSP checks run in the strict context only.
 //
 // One `ok` or `FAIL` line per page and viewport; a JSON summary (`--out`); exit 1 on any FAIL.

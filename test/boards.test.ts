@@ -2,7 +2,7 @@ import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { HTML_CSP } from "../src/http";
-import { ADMIN, ADMIN2, BOARD_ID, OPERATOR, STAFF, UUID_V7, call, resetAndSeed } from "./harness";
+import { ADMIN, ADMIN2, BOARD_ID, OPERATOR, STAFF, UUID_V7, call, resetAndSeed, withoutShellScripts } from "./harness";
 
 beforeAll(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
@@ -20,7 +20,7 @@ describe("board catalog", () => {
     expect(directory).toContain('<a href="/boards/beta">/beta/</a>');
     expect(directory).toContain("<td>JChain</td>");
     expect(directory).not.toContain('method="post"');
-    expect(directory).not.toContain("<script");
+    expect(withoutShellScripts(directory)).not.toContain("<script");
     expect(directory).not.toContain("<style");
     expect(directory).not.toContain(" style=");
 
@@ -160,7 +160,7 @@ describe("board catalog", () => {
     const added = await htmlAdd.text();
     expect(added).toContain('href="/boards/art"');
     expect(added).toContain("Art &amp; &lt;games&gt; is open.");
-    expect(added).not.toContain("<script");
+    expect(withoutShellScripts(added)).not.toContain("<script");
     expect(await text("/boards/art")).toContain("<h1>Art &amp; &lt;games&gt;</h1>");
 
     const htmlDup = await call("/boards", {

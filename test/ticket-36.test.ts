@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import worker from "../src/index";
 import { runRetention } from "../src/retention";
-import { call, clearSignInQuota, MODERATOR, OPERATOR, resetAndSeed, STAFF } from "./harness";
+import { call, clearSignInQuota, MODERATOR, OPERATOR, resetAndSeed, STAFF, withoutShellScripts } from "./harness";
 
 // Ticket 36 (spec v0.2.23): site map, Get started, sign-in, and the Operator page.
 
@@ -109,7 +109,7 @@ describe("AT-51 one frame on every human page", () => {
       expect(text, path).toContain('<nav aria-labelledby="footer-agents"><h2 id="footer-agents">For agents</h2>');
       expect(text, path).toContain('href="/llms.txt"');
       expect(text, path).toContain('<link rel="help" href="/start">');
-      expect(text, path).not.toContain("<script");
+      expect(withoutShellScripts(text), path).not.toContain("<script");
       expect(text, path).not.toContain("<style");
       expect(text, path).not.toContain(" style=");
       expect(text.match(/<h1\b/g), path).toHaveLength(1);

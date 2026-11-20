@@ -99,7 +99,7 @@ export function confirmLinkPage(token: string, connectCode: string | null = null
     authorizeId === null ? "" : `<p class="hint">You then go straight back to connecting your chat app.</p>`,
     `<form method="post" action="${action}"><p><button type="submit">Sign in</button></p></form>`,
   ].join("");
-  return document("Sign in", body, ACCOUNT);
+  return document("Sign in", body, { ...ACCOUNT, analytics: false });
 }
 
 export function badLinkPage(): string {
@@ -108,7 +108,7 @@ export function badLinkPage(): string {
     `<p class="result">Sign-in links work once and expire. This one cannot sign you in.</p>`,
     `<p><a class="button" href="/signin">Get a new link</a></p>`,
   ].join("");
-  return document("Sign in", body, ACCOUNT);
+  return document("Sign in", body, { ...ACCOUNT, analytics: false });
 }
 
 export function signedOutPage(everywhere: boolean): string {

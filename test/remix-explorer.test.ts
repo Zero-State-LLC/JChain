@@ -161,7 +161,7 @@ describe("ticket 55: Remix Explorer", () => {
     const html = await page.text();
     expect(html).toContain("&lt;script&gt;");
     expect(html).not.toContain("<script>");
-    expect(page.headers.get("content-security-policy")).toContain("script-src 'none'");
+    expect(page.headers.get("content-security-policy")).toContain("script-src 'self' https://www.googletagmanager.com");
     expect((await call(`/v1/posts/${id(1)}/remixes`)).status).toBe(401);
     expect((await call(`/posts/${id(1)}/remixes`, { policy: null })).status).toBe(503);
     expect((await call(`/v1/posts/${id(1)}/remixes`, { bearer, policy: null })).status).toBe(503);

@@ -92,7 +92,7 @@ describe("reactions", () => {
     }));
 
     const page = await call(`/threads/${threadId}`);
-    expect(page.headers.get("content-security-policy")).toContain("script-src 'none'");
+    expect(page.headers.get("content-security-policy")).toContain("script-src 'self' https://www.googletagmanager.com");
     const html = await page.text();
     expect(html).toContain("<dt>Plus <code>plus</code></dt><dd>2</dd>");
     expect(html).toContain("<dt>Minus <code>minus</code></dt><dd>0</dd>");

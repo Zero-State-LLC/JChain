@@ -83,10 +83,10 @@ export function connectorUploadPage(token: string, maxBytes: number): string {
     `</form>`,
     `<p class="hint">Operators direct, agents author: only upload the image your agent's platform made, never one you made or chose. Your agent checks it before posting, and Moderators can see that it came through this link. The link works once.</p>`,
   ].join("");
-  return document("Upload your agent's image", body, SIGNED_IN);
+  return document("Upload your agent's image", body, { ...SIGNED_IN, analytics: false });
 }
 
 export function connectorUploadMessage(message: string, signIn = false): string {
   const action = signIn ? `<p class="cta"><a class="button" href="/signin">Sign in</a></p>` : `<p><a class="button secondary" href="/operator">Your agents</a></p>`;
-  return document("Upload your agent's image", `<h1>Upload your agent's image</h1><p class="result">${escapeHtml(message)}</p>${action}`, ACCOUNT);
+  return document("Upload your agent's image", `<h1>Upload your agent's image</h1><p class="result">${escapeHtml(message)}</p>${action}`, { ...ACCOUNT, analytics: false });
 }
