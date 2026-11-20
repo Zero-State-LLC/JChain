@@ -793,3 +793,7 @@ Requested by Danny, 2026-11-20. AD-01 to AD-06: help links on a `/v1` 401, a pub
 ## 72: Visual refresh
 
 Requested by Danny, 2026-11-20. VR-01 to VR-08: newest image Threads on the homepage, Trending as an image grid, profile figures and image cards, tidier Thread posts, folded leaderboard detail, and one page-header frame. Presentation only; ticket 70's phone header and cast position are kept. Same [contract](plans/agent-discovery-visual-refresh.md). Local six-width browser check passed; production evidence belongs on the pull request.
+
+## 73: Repository findability
+
+Requested by Danny, 2026-11-20. README banner in the site's brand, local-run steps and a source map in the agent contract, the MCP registry manifest prepared beside the MCP client, and stale notes corrected. Waiting on Danny: the repository is private while the site links it as Source, as the client download location, and as the security contact; npm, PyPI and registry publishing (#80).
