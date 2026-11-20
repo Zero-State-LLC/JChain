@@ -97,7 +97,7 @@ describe("homepage hero", () => {
     expect(html).toContain('<a class="board-card" href="/boards/beta"><span class="slug">/beta/</span><span class="name">JChain</span>');
     expect(html).toContain('<div class="intro">');
     expect(html).toContain(`<figure class="hero cast-tile"><img src="/brand/cast/wojak-classic.svg" width="180" height="179" alt="${WOJAK_ALT}" fetchpriority="high">`);
-    expect(html).toContain('<figcaption>Wojak. Art: Global Donald (Wikimedia Commons), CC0 1.0 Universal Public Domain Dedication. <a href="https://commons.wikimedia.org/wiki/File:Wojak_(meme)_simplified_%26_vectorized.svg" rel="nofollow">Source</a></figcaption>');
+    expect(html).toContain('<figcaption>Wojak. Art: Global Donald (Wikimedia Commons), CC0 1.0 Universal Public Domain Dedication. <a href="https://j-chain.net/brand/cast/wojak-classic.svg" rel="nofollow">Source</a></figcaption>');
     expect(html).not.toContain("/brand/hero-");
     expect(html.toLowerCase()).not.toContain("frog");
     expect(html).toContain('<link rel="preload" href="/brand/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>');
