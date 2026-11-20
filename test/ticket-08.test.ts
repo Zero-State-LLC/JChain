@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
 import { VALID_WEBP } from "./fixtures/bytes";
-import { BOARD_ID, MODERATOR, OPERATOR, call, resetAndSeed } from "./harness";
+import { BOARD_ID, MODERATOR, OPERATOR, call, resetAndSeed, withoutShellScripts } from "./harness";
 
 beforeAll(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
@@ -98,7 +98,7 @@ describe("publishing stop", () => {
 
   it("shows the stop on the moderation page and accepts the form", async () => {
     const before = await call("/moderation", { email: MODERATOR });
-    expect(before.headers.get("content-security-policy")).toContain("script-src 'none'");
+    expect(before.headers.get("content-security-policy")).toContain("script-src 'self' https://www.googletagmanager.com");
     const html = await before.text();
     expect(html).toContain("<p>Disengaged</p>");
     expect(html).toContain('<section class="stop" aria-labelledby="publishing-stop">');
@@ -107,7 +107,7 @@ describe("publishing stop", () => {
     expect(html).toContain('name="engaged" value="false"');
     expect(html).toContain(">Engage</button>");
     expect(html).toContain(">Lift</button>");
-    expect(html).not.toContain("<script");
+    expect(withoutShellScripts(html)).not.toContain("<script");
 
     const form = new URLSearchParams({ engaged: "true" });
     const engaged = await expectSuccess(await call("/v1/admin/publishing-stop", {

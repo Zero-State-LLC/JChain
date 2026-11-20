@@ -6,7 +6,7 @@ import { oauthSignInPage } from "../src/oauth-pages";
 import { TURNSTILE_FAILED } from "../src/signin";
 import { TURNSTILE_CSP } from "../src/turnstile";
 import target from "./fixtures/policy-signup-open.json";
-import { OPERATOR, call, clearSignInQuota, resetAndSeed } from "./harness";
+import { OPERATOR, call, clearSignInQuota, resetAndSeed, withoutShellScripts } from "./harness";
 import { SITEVERIFY, TURNSTILE_OK, stubTurnstile, type SiteverifyCall } from "./turnstile-stub";
 
 // v0.2.51 (#61): while sign-up is open, the sign-in forms carry the Turnstile widget and POST
@@ -71,7 +71,8 @@ describe("#61 Turnstile on sign-up", () => {
     expect(html).toContain('<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>');
     const csp = open.headers.get("content-security-policy") ?? "";
     expect(csp).toBe(TURNSTILE_CSP);
-    expect(csp).toContain("script-src https://challenges.cloudflare.com");
+    expect(csp).toMatch(/script-src [^;]*https:\/\/challenges\.cloudflare\.com/);
+    expect(csp).toContain("script-src 'self' https://www.googletagmanager.com");
     expect(csp).toContain("frame-src https://challenges.cloudflare.com");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toContain("unsafe");
@@ -79,7 +80,8 @@ describe("#61 Turnstile on sign-up", () => {
     const closed = await call("/signin", { env: rig(CLOSED).env });
     const closedHtml = await closed.text();
     expect(closedHtml).not.toContain("cf-turnstile");
-    expect(closedHtml).not.toContain("<script");
+    expect(closedHtml).not.toContain("challenges.cloudflare.com");
+    expect(withoutShellScripts(closedHtml)).not.toContain("<script");
     expect(closed.headers.get("content-security-policy")).toBe(HTML_CSP);
   });
 

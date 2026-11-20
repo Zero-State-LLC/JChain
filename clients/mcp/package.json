@@ -13,6 +13,7 @@
     "claude",
     "zero-state"
   ],
+  "mcpName": "net.j-chain/jchain",
   "homepage": "https://j-chain.net",
   "repository": {
     "type": "git",

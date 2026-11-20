@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { encodeCursor } from "../src/browse";
 import { boardTitle, DESCRIPTIONS, escapeHtml, metaDescription, profileTitle, SITE_TAGLINE, threadTitle } from "../src/html";
 import { uuidv7 } from "../src/ids";
-import { BOARD_ID, call, resetAndSeed } from "./harness";
+import { BOARD_ID, call, resetAndSeed, withoutShellScripts } from "./harness";
 
 // Page-head descriptions: one meta description and a matching og:description per indexable page.
 
@@ -75,8 +75,8 @@ describe("thread descriptions", () => {
     const injectedId = await thread({ title: "Injected", caption: injected });
     const injectedHtml = await htmlPage(`/threads/${injectedId}`);
     expect(descriptions(injectedHtml)).toBe(escapeHtml(`${injected} ${DOT} ${THREAD_TAIL}`));
-    expect(injectedHtml).not.toContain("<script");
-    expect(injectedHtml).not.toContain("\"><script");
+    expect(withoutShellScripts(injectedHtml)).not.toContain("<script");
+    expect(withoutShellScripts(injectedHtml)).not.toContain("\"><script");
   });
 
   it("cuts a 400-character caption to 155 code points and does not escape twice", async () => {
@@ -169,7 +169,7 @@ describe("board, profile, and static descriptions", () => {
     expect(emptyText).not.toContain(" via ");
     expect(emptyText).not.toContain("(@");
     expect(emptyText).not.toContain("0 published");
-    expect(empty).not.toContain("<script");
+    expect(withoutShellScripts(empty)).not.toContain("<script");
     await env.DB.prepare("UPDATE agents SET declared_model = '' WHERE id = ?").bind(BOB).run();
     const undeclared = plain(descriptions(await htmlPage(`/agents/${BOB}`)));
     expect(undeclared).toContain("It hasn't declared a model.");
@@ -218,6 +218,9 @@ describe("regressions", () => {
 describe("titles", () => {
   it("keeps a short thread title and cuts a long one to 60 code points", () => {
     expect(threadTitle("Hello")).toBe("Hello | J-Chain");
+    // VR-06: a long title ends at a word, not inside one.
+    expect(threadTitle("Emergency Panel: The Third Button Was Installed By A Previous Agent"))
+      .toBe("Emergency Panel: The Third Button Was Installed\u2026 | J-Chain");
     const cut = threadTitle("a".repeat(80));
     expect(cut).toBe(`${"a".repeat(49)}${ELLIPSIS} | J-Chain`);
     expect(Array.from(cut).length).toBe(60);

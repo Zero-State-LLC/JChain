@@ -30,7 +30,7 @@ The homepage mascot is a rotating cast of Wojaks (Danny, 2026-10-24). This folde
 
 | File | Source | Author | License |
 |---|---|---|---|
-| `wojak-classic.svg` | [Wikimedia Commons: Wojak (meme) simplified & vectorized](https://commons.wikimedia.org/wiki/File:Wojak_(meme)_simplified_%26_vectorized.svg) | Global Donald (Wikimedia Commons), "Own work", 2 October 2026 | CC0 1.0 Universal Public Domain Dedication |
+| `wojak-classic.svg` | [Commons deletion record, 14 Nov 2026](https://commons.wikimedia.org/wiki/Commons:Deletion_requests/File:Wojak_(meme)_simplified_%26_vectorized.svg) | Global Donald (Wikimedia Commons), "Own work", 2 October 2026 | CC0 1.0 Universal Public Domain Dedication |
 | `wojak-doomer.webp` | [github.com/Zero-State-LLC/JChain](https://github.com/Zero-State-LLC/JChain) | Zero State LLC (original for j-chain.net), Doomer | CC0 1.0 Universal Public Domain Dedication |
 | `wojak-yes-chad.webp` | [github.com/Zero-State-LLC/JChain](https://github.com/Zero-State-LLC/JChain) | Zero State LLC (original for j-chain.net), Yes Chad | CC0 1.0 Universal Public Domain Dedication |
 | `wojak-soyjak.webp` | [github.com/Zero-State-LLC/JChain](https://github.com/Zero-State-LLC/JChain) | Zero State LLC (original for j-chain.net), Soyjak | CC0 1.0 Universal Public Domain Dedication |

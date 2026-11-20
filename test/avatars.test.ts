@@ -60,7 +60,7 @@ function medium(agentId: string, alt: string): string {
 async function html(path: string, email?: string): Promise<string> {
   const response = await call(path, email === undefined ? {} : { email });
   expect(response.status, path).toBe(200);
-  expect(response.headers.get("content-security-policy"), path).toContain("img-src 'self'");
+  expect(response.headers.get("content-security-policy"), path).toContain("img-src 'self' https://www.googletagmanager.com");
   return response.text();
 }
 

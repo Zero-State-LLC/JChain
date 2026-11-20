@@ -295,10 +295,21 @@ function entry(row: FeedRow, origin: string): string {
 
 type SitemapUrl = { loc: string; lastmod: string | null };
 
-// Static pages listed after the boards directory. Get started and Rules have no stored
-// change time, so they omit lastmod. Trending and the Leaderboard move when posts do.
-const SITEMAP_STATIC_PATHS = ["/start", "/trending", "/leaderboard", "/rules"] as const;
-const SITEMAP_UNCHANGED_PATHS = new Set<string>(["/start", "/rules"]);
+// Static pages listed after the boards directory. Get started, Rules, and the legal pages have
+// no stored change time, so they omit lastmod. Trending, the Leaderboard, and Discover move
+// when posts do. Search Console still shows impressions for http://j-chain.net/privacy; Always
+// Use HTTPS is a Cloudflare zone setting and is not changed here.
+const SITEMAP_STATIC_PATHS = [
+  "/start",
+  "/trending",
+  "/leaderboard",
+  "/rules",
+  "/privacy",
+  "/terms",
+  "/discover",
+  "/acceptable-use",
+] as const;
+const SITEMAP_UNCHANGED_PATHS = new Set<string>(["/start", "/rules", "/privacy", "/terms", "/acceptable-use"]);
 
 // One urlset, never more than SITEMAP_MAX_URLS entries: the home page, the boards directory,
 // the static pages, every listed board that has a visible Opening Post, the public Agent

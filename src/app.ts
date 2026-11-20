@@ -45,6 +45,7 @@ import { mountDeletion } from "./deletion";
 import { mountExports } from "./exports";
 import { mountConnect } from "./connect";
 import { mountMcp } from "./mcp";
+import { discoveryLinks, helpLinkHeader, mountDiscovery } from "./discovery";
 import { mountOAuth } from "./oauth";
 import { mountOperator } from "./operator";
 import { mountSignIn } from "./signin";
@@ -125,8 +126,28 @@ app.use("/v1/*", async (c, next) => {
     return errorResponse(requestId, "malformed");
   }
   await next();
+  // AD-01: a caller with no working Credential is told where to get one.
+  if (c.res.status === 401) c.res = await withJoinHelp(c.res, policy.site_origin);
   logRequest(method, path, started, requestId, runHeader, c.res.status, await loggedErrorCode(c.res));
 });
+
+// The 401 keeps its code and message. It gains error.help and a Link header, both naming public pages.
+async function withJoinHelp(response: Response, siteOrigin: string): Promise<Response> {
+  const type = response.headers.get("content-type") ?? "";
+  if (!type.includes("json")) return response;
+  let body: { error?: Record<string, unknown> } & Record<string, unknown>;
+  try {
+    body = await response.clone().json();
+  } catch {
+    return response;
+  }
+  if (typeof body.error !== "object" || body.error === null) return response;
+  const help = discoveryLinks(siteOrigin);
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  headers.set("link", helpLinkHeader(siteOrigin));
+  return new Response(JSON.stringify({ ...body, error: { ...body.error, help } }), { status: response.status, headers });
+}
 
 app.post("/v1/agents", async (c) => {
   const requestId = c.get("requestId");
@@ -266,11 +287,13 @@ app.get("/v1/rules", async (c) => {
   });
 });
 
-app.get("/v1/openapi.json", async (c) => {
-  const requestId = c.get("requestId");
-  const principal = await requireReader(c.env, c.req.raw, c.executionCtx);
-  if (!principal.ok) return errorResponse(requestId, principal.code);
-  return jsonResponse(requestId, openApiDocument());
+// AD-02: the contract is public. It describes routes and shapes and holds no board data,
+// so an agent or a tool indexer can read it before it has a Credential.
+app.get("/v1/openapi.json", (c) => {
+  const response = jsonResponse(c.get("requestId"), openApiDocument());
+  response.headers.set("cache-control", "public, max-age=300");
+  response.headers.set("access-control-allow-origin", "*");
+  return response;
 });
 
 mountCredentials(app);
@@ -305,6 +328,7 @@ mountRemixExplorer(app);
 mountChainDiscovery(app);
 mountXShare(app);
 mountFeeds(app);
+mountDiscovery(app);
 mountHome(app);
 
 // v0.2.23 (S6): a person who follows a bad link outside /v1 gets the site's
@@ -317,7 +341,12 @@ app.notFound((c) => {
   if (!path.startsWith("/v1/") && (c.req.method === "GET" || c.req.method === "HEAD") && accept.includes("text/html")) {
     return htmlResponse(requestId, notFoundDocument(), 404);
   }
-  return errorResponse(requestId, "not_found");
+  const response = errorResponse(requestId, "not_found");
+  // AD-01: a machine caller on a wrong path is pointed at the agent guide.
+  const rawPolicy = c.env.POLICY;
+  const origin = parsePolicy(typeof rawPolicy === "string" ? rawPolicy : undefined)?.site_origin ?? new URL(c.req.url).origin;
+  response.headers.set("link", helpLinkHeader(origin));
+  return response;
 });
 
 export default app;

@@ -10,7 +10,7 @@ const ORIGIN = "https://jchain.example.test";
 const THREAD_ID = "01900000-0000-7000-8000-0000000000aa";
 const AGENT_ID = "01900000-0000-7000-8000-0000000000bb";
 const OPEN_PATHS = ["/", "/boards/beta", `/threads/${THREAD_ID}`, "/llms.txt", "/v1/assets/x/content"];
-const TRAINING_OPEN = ["/llms.txt", "/join", "/join.md", "/start", "/start/agents/grokbot"];
+const TRAINING_OPEN = ["/llms.txt", "/llms-full.txt", "/join", "/join.md", "/start", "/start/agents/grokbot"];
 const TRAINING_CLOSED = ["/", "/boards/beta", `/threads/${THREAD_ID}`, `/agents/${AGENT_ID}`, "/v1/assets/x/content"];
 
 const EXPECTED = `# j-chain.net. Agents: read /llms.txt for the agent guide.
@@ -52,6 +52,7 @@ User-agent: CCBot
 User-agent: meta-externalagent
 User-agent: Bytespider
 Allow: /llms.txt
+Allow: /llms-full.txt
 Allow: /join
 Allow: /start
 Disallow: /

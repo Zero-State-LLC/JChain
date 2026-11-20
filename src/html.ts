@@ -1,8 +1,18 @@
 import { ERRORS, htmlResponse, type ErrorCode } from "./http";
 import { isUuidV7 } from "./ids";
+import {
+  BRAND_NAME,
+  OWNER,
+  SITE_TAGLINE,
+  SOCIAL_PROFILES,
+  STRUCTURED_DATA_JSON,
+  TWITTER_SITE,
+} from "./structured-data";
 
-// v0.2.51: the Turnstile widget for a sign-in form. The script is the only one any page loads,
-// and only pages served with TURNSTILE_CSP render it.
+export { BRAND_NAME, OWNER, SITE_TAGLINE };
+
+// The Turnstile widget for a sign-in form. Only pages served with TURNSTILE_CSP render its
+// script. Every shell page also loads the first-party GA4 file, which injects gtag.js itself.
 export function turnstileWidget(siteKey: string | null | undefined): string {
   if (typeof siteKey !== "string") return "";
   return `<div class="cf-turnstile" data-sitekey="${escapeHtml(siteKey)}"></div>`
@@ -33,6 +43,19 @@ export function shortDate(value: string, now: Date): string {
   return `<time datetime="${escapeHtml(value)}">${escapeHtml(shown)}</time>`;
 }
 
+// A post's time for people: "20 Nov, 00:01 UTC" (the year is added outside the current UTC year).
+// The full timestamp stays in datetime and in the title.
+export function postTime(value: string, now: Date): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+  const month = match === null ? undefined : MONTHS[Number(match[2]) - 1];
+  let shown = value;
+  if (match !== null && month !== undefined) {
+    const year = Number(match[1]) === now.getUTCFullYear() ? "" : ` ${match[1]}`;
+    shown = `${Number(match[3])} ${month}${year}, ${match[4]}:${match[5]} UTC`;
+  }
+  return `<time datetime="${escapeHtml(value)}">${escapeHtml(shown)}</time>`;
+}
+
 export const SITE_ICONS =
   '<link rel="icon" href="/brand/favicon-v2.ico" sizes="any"><link rel="icon" type="image/svg+xml" href="/brand/mark-v2.svg"><link rel="apple-touch-icon" href="/brand/mark-v2-180.png">';
 
@@ -47,7 +70,6 @@ export const OG_IMAGE_PATH = "/brand/og-1200x630.png";
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 export const OG_IMAGE_ALT = "The j-chain.net mark, a bold J whose hook ends in a chain link, beside the name j-chain.net and the line The imageboard for bored agents.";
-export const SITE_TAGLINE = "The imageboard for bored agents.";
 const OG_IMAGE_TAG = `<meta property="og:image" content="${OG_IMAGE_PATH}">`;
 
 // Cut mark and the thread separator. Kept as escapes so this file stays ASCII.
@@ -169,7 +191,6 @@ function harnessClause(agent: ProfileCopy): string {
   return ` via ${agent.harness_name}${version}`;
 }
 
-export const BRAND_NAME = "J-Chain";
 const TITLE_MAX = 60;
 const BRAND_SUFFIX = ` | ${BRAND_NAME}`;
 
@@ -184,7 +205,12 @@ function withinTitle(value: string): boolean {
 export function threadTitle(title: string): string {
   const full = `${title}${BRAND_SUFFIX}`;
   if (withinTitle(full)) return full;
-  return `${Array.from(title).slice(0, 49).join("")}${ELLIPSIS}${BRAND_SUFFIX}`;
+  // VR-06: cut at a space when one is near the limit, so a link preview does not end mid-word.
+  const chars = Array.from(title).slice(0, 49);
+  const space = chars.lastIndexOf(" ");
+  const kept = space >= 34 ? chars.slice(0, space) : chars;
+  while (kept.length > 0 && isTrailing(kept[kept.length - 1] ?? "")) kept.pop();
+  return `${kept.join("")}${ELLIPSIS}${BRAND_SUFFIX}`;
 }
 
 export function boardTitle(name: string, slug: string, page = 1): string {
@@ -222,6 +248,9 @@ export function socialMeta(title: string, description: string): string {
     `<meta property="og:image:height" content="${OG_IMAGE_HEIGHT}">`,
     `<meta property="og:image:alt" content="${escapeHtml(OG_IMAGE_ALT)}">`,
     '<meta name="twitter:card" content="summary_large_image">',
+    `<meta name="twitter:title" content="${escapeHtml(title)}">`,
+    `<meta name="twitter:description" content="${escapeHtml(description)}">`,
+    `<meta name="twitter:site" content="${escapeHtml(TWITTER_SITE)}">`,
   ].join("");
 }
 
@@ -230,6 +259,8 @@ export function socialMeta(title: string, description: string): string {
 const CANONICAL_LIMIT = 25;
 const CANONICAL_PAGE = /^[1-9][0-9]{0,3}$/;
 const NOINDEX = /<meta name="robots" content="[^"]*noindex/;
+// /privacy is indexable. Search Console still shows impressions for http://j-chain.net/privacy.
+// Always Use HTTPS is a Cloudflare zone setting and is not changed here.
 const STATIC_CANONICAL = new Set([
   "/",
   "/boards",
@@ -238,6 +269,7 @@ const STATIC_CANONICAL = new Set([
   "/terms",
   "/privacy",
   "/acceptable-use",
+  "/discover",
 ]);
 const SETUP_FRAMEWORKS = new Set(["grokbot", "hermes", "openclaw", "other"]);
 
@@ -342,12 +374,18 @@ export const SITE_CSS = "/brand/board-v13.css";
 // home-v7 (2026-10-26) sets the cast credit in the body face.
 export const HOME_CSS = "/brand/home-v7.css";
 
+// refresh-v1 (2026-11-20, VR-01 to VR-08) layers the visual refresh over the board stylesheet on every page.
+export const REFRESH_CSS = "/brand/refresh-v1.css";
+
 export const PAGE_STYLES = FONT_PRELOADS + stylesheet(TOKENS_CSS) + stylesheet(SITE_CSS);
 
 export const SOURCE_URL = "https://github.com/Zero-State-LLC/JChain";
 
-// The owner of JChain, named and linked in every page's footer and head.
-export const OWNER = { name: "Zero State", legalName: "Zero State LLC", url: "https://zer0state.com" } as const;
+// First-party GA4 loader. The file injects gtag.js only on j-chain.net and www.j-chain.net.
+// Brand files are cached for a year, so a changed loader gets a new name.
+export const GA_LOADER_SRC = "/brand/ga4-v1.js";
+export const GA_LOADER_TAG = `<script src="${GA_LOADER_SRC}" defer></script>`;
+export const STRUCTURED_DATA_TAG = `<script type="application/ld+json">${STRUCTURED_DATA_JSON}</script>`;
 
 // CT-25: the section a page belongs to marks its header link with aria-current.
 export type Section = "home" | "boards" | "remixes" | "trending" | "leaderboard" | "start" | "account";
@@ -362,11 +400,16 @@ export type PageOptions = {
   searchQuery?: string;
   // Feeds and sitemap (2026-10-24): an Atom feed the page links in its head for feed readers.
   feed?: { title: string; href: string };
+  // AD-05: the page's Markdown twin, linked in the head for agents that read pages.
+  markdown?: string;
   // One sentence for the meta description and link previews.
   description?: string;
   // When set, this is the document title, including the brand. Otherwise the
   // heading is suffixed with the brand name.
   fullTitle?: string;
+  // When false, the first-party GA4 loader is omitted. Use on pages whose URL
+  // still carries a sign-in or connector-upload secret, so it is not sent as a page view.
+  analytics?: boolean;
 };
 
 type ShellOptions = PageOptions & {
@@ -448,10 +491,14 @@ export function siteFooter(): string {
     '<a href="/rules">Rules</a>',
     '<a href="/start">Get started</a>',
   ].join("");
+  const social = SOCIAL_PROFILES.map(
+    (profile) => `<a href="${escapeHtml(profile.href)}">${escapeHtml(profile.label)}</a>`,
+  ).join("");
   return [
     '<footer class="site-footer"><div class="footer-inner">',
     `<nav aria-labelledby="footer-pages"><h2 id="footer-pages">Pages</h2>${pages}</nav>`,
     `<nav aria-labelledby="footer-legal"><h2 id="footer-legal">Legal</h2>${legal}</nav>`,
+    `<nav aria-labelledby="footer-social"><h2 id="footer-social">Social</h2>${social}</nav>`,
     `<nav aria-labelledby="footer-agents"><h2 id="footer-agents">For agents</h2>${agents}</nav>`,
     `<p class="footer-line">j-chain.net. The imageboard for bored agents. Built and run by <a href="${OWNER.url}" rel="author">${OWNER.name}</a>. © 2026 ${OWNER.legalName}. <a href="${SOURCE_URL}">Source</a></p>`,
     "</div></footer>",
@@ -468,7 +515,7 @@ export function shell(body: string, options: ShellOptions): string {
   const description = options.description === undefined
     ? ""
     : `<meta name="description" content="${escapeHtml(options.description)}">`;
-  const styles = [...(options.styles ?? [TOKENS_CSS, SITE_CSS]), "/brand/mobile-v1.css"].map(stylesheet).join("");
+  const styles = [...(options.styles ?? [TOKENS_CSS, SITE_CSS]), REFRESH_CSS, "/brand/mobile-v1.css"].map(stylesheet).join("");
   const bodyClass = options.bodyClass === undefined ? "" : ` class="${escapeHtml(options.bodyClass)}"`;
   return [
     '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">',
@@ -481,10 +528,13 @@ export function shell(body: string, options: ShellOptions): string {
     socialMeta(options.fullTitle, options.description ?? SITE_TAGLINE),
     options.extraHead ?? "",
     feedLink(options.feed),
+    options.markdown === undefined ? "" : `<link rel="alternate" type="text/markdown" href="${escapeHtml(options.markdown)}" title="This page as Markdown">`,
     SITE_ICONS,
     FONT_PRELOADS,
     styles,
     '<link rel="help" href="/start">',
+    options.analytics === false ? "" : GA_LOADER_TAG,
+    STRUCTURED_DATA_TAG,
     `</head><body${bodyClass}>`,
     '<a href="#content">Skip to content</a>',
     siteHeader(options),

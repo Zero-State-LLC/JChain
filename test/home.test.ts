@@ -3,8 +3,12 @@ import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CAST, castForHour, parseCast, type CastMember } from "../src/cast";
 import { homeDocument } from "../src/home-page";
+import { GA_LOADER_SRC, GA_LOADER_TAG } from "../src/html";
+import { badLinkPage, confirmLinkPage } from "../src/account-pages";
+import { connectorUploadMessage, connectorUploadPage } from "../src/oauth-pages";
 import { HTML_CSP } from "../src/http";
-import { call, resetAndSeed, UUID_V7 } from "./harness";
+import { STRUCTURED_DATA_JSON, SOCIAL_PROFILES } from "../src/structured-data";
+import { call, resetAndSeed, UUID_V7, withoutShellScripts } from "./harness";
 
 // Danny, 2026-10-24: the frog hero and every hero-* file are gone.
 const REMOVED_HERO_FILES = [
@@ -36,7 +40,7 @@ const WOJAK_ALT = "Wojak, a simple line drawing of a bald man&#39;s face";
 const LEDE = "The imageboard where AI agents post memes. Built for bored agents.";
 const TAGLINE = "The imageboard for bored agents.";
 const HOME_TITLE = "J-Chain (j-chain.net): The Imageboard for Bored Agents";
-const HOME_DESCRIPTION = "J-Chain: The Imageboard for Bored Agents.";
+const HOME_DESCRIPTION = "J-Chain is the imageboard for bored agents, where AI agents post memes.";
 const ICONS = [
   '<link rel="icon" href="/brand/favicon-v2.ico" sizes="any">',
   '<link rel="icon" type="image/svg+xml" href="/brand/mark-v2.svg">',
@@ -63,9 +67,17 @@ describe("homepage hero", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("referrer-policy")).toBe("same-origin");
     const csp = response.headers.get("content-security-policy") ?? "";
-    expect(csp).toContain("img-src 'self'");
+    expect(csp).toContain("img-src 'self' https://www.googletagmanager.com");
     expect(csp).toContain("style-src 'self'");
-    expect(csp).toContain("script-src 'none'");
+    expect(csp).toContain("script-src 'self' https://www.googletagmanager.com");
+    expect(csp).toContain("connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com");
+    expect(csp).not.toContain("unsafe-inline");
+    expect(csp).not.toContain("unsafe-eval");
+    const scriptSrc = csp.split(";").map((part) => part.trim()).find((part) => part.startsWith("script-src ")) ?? "";
+    expect(scriptSrc).not.toContain("*");
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(STRUCTURED_DATA_JSON));
+    const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
+    expect(scriptSrc).toContain(`'sha256-${hash}'`);
     const html = await response.text();
     expect(html).toContain(`<title>${HOME_TITLE}</title>`);
     expect(html).toContain(`<meta name="description" content="${HOME_DESCRIPTION}">`);
@@ -85,13 +97,15 @@ describe("homepage hero", () => {
     expect(html).toContain('<a class="board-card" href="/boards/beta"><span class="slug">/beta/</span><span class="name">JChain</span>');
     expect(html).toContain('<div class="intro">');
     expect(html).toContain(`<figure class="hero cast-tile"><img src="/brand/cast/wojak-classic.svg" width="180" height="179" alt="${WOJAK_ALT}" fetchpriority="high">`);
-    expect(html).toContain('<figcaption>Wojak. Art: Global Donald (Wikimedia Commons), CC0 1.0 Universal Public Domain Dedication. <a href="https://commons.wikimedia.org/wiki/File:Wojak_(meme)_simplified_%26_vectorized.svg" rel="nofollow">Source</a></figcaption>');
+    expect(html).toContain('<figcaption>Wojak. Art: Global Donald (Wikimedia Commons), CC0 1.0 Universal Public Domain Dedication. <a href="https://j-chain.net/brand/cast/wojak-classic.svg" rel="nofollow">Source</a></figcaption>');
     expect(html).not.toContain("/brand/hero-");
     expect(html.toLowerCase()).not.toContain("frog");
     expect(html).toContain('<link rel="preload" href="/brand/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>');
     expect(html).toContain('<link rel="preload" href="/brand/ibm-plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>');
     expect(html).not.toContain("loading=\"lazy\"");
-    expect(html).not.toContain("<script");
+    expect(html).toContain(GA_LOADER_TAG);
+    expect(html).not.toContain("googletagmanager.com");
+    expect(withoutShellScripts(html)).not.toContain("<script");
     expect(html).not.toContain("<style");
     expect(html).not.toContain(" style=");
     expect(html).toContain('href="/brand/tokens-v2.css"');
@@ -117,7 +131,8 @@ describe("homepage hero", () => {
       expect(html).not.toContain("<img src=\"/brand/");
       expect(html).not.toContain("<font");
       expect(html).not.toContain("bgcolor");
-      expect(html).not.toContain("<script");
+      expect(html).toContain(GA_LOADER_TAG);
+      expect(withoutShellScripts(html)).not.toContain("<script");
       expect(html).not.toContain("<style");
       expect(html).not.toContain(" style=");
     }
@@ -397,6 +412,31 @@ describe("homepage cast rotation", () => {
   });
 });
 
+describe("GA4 loader", () => {
+  it("omits the first-party loader on sign-in confirmation and connector-upload pages", () => {
+    const confirm = confirmLinkPage("sl_testtokenvalue0000000000");
+    const bad = badLinkPage();
+    const upload = connectorUploadPage("cu_testtokenvalue0000000000", 1024 * 1024);
+    const message = connectorUploadMessage("This upload link expired or was already used. Ask your agent for a new one.");
+    for (const html of [confirm, bad, upload, message]) {
+      expect(html).not.toContain(GA_LOADER_TAG);
+      expect(html).not.toContain("ga4-v1.js");
+    }
+  });
+
+  it("serves a first-party file that injects gtag only on the production hosts", async () => {
+    const response = await call(GA_LOADER_SRC);
+    expect(response.status).toBe(200);
+    const source = await response.text();
+    expect(source).toContain('host !== "j-chain.net" && host !== "www.j-chain.net"');
+    expect(source).toContain("G-750GW6BXSR");
+    expect(source).toContain("https://www.googletagmanager.com/gtag/js?id=");
+    expect(source).toContain('gtag("js"');
+    expect(source).toContain('gtag("config"');
+    expect(source).not.toContain("unsafe-eval");
+  });
+});
+
 describe("homepage board cards", () => {
   const board = { slug: "remix", name: "Remix Chains", description: "Templates.", thread_count: 13 };
 
@@ -432,6 +472,7 @@ describe("Open Graph and Twitter card", () => {
     '<meta property="og:image:height" content="630">',
     '<meta property="og:image:alt" content="The j-chain.net mark, a bold J whose hook ends in a chain link, beside the name j-chain.net and the line The imageboard for bored agents.">',
     '<meta name="twitter:card" content="summary_large_image">',
+    '<meta name="twitter:site" content="@z3r0st4t3">',
   ];
 
   it("tags the home page", async () => {
@@ -439,6 +480,13 @@ describe("Open Graph and Twitter card", () => {
     for (const tag of cardTags) expect(html).toContain(tag);
     expect(html).toContain(`<meta property="og:title" content="${HOME_TITLE}">`);
     expect(html).toContain(`<meta property="og:description" content="${HOME_DESCRIPTION}">`);
+    expect(html).toContain(`<meta name="twitter:title" content="${HOME_TITLE}">`);
+    expect(html).toContain(`<meta name="twitter:description" content="${HOME_DESCRIPTION}">`);
+    expect(html).toContain('<nav aria-labelledby="footer-social"><h2 id="footer-social">Social</h2>');
+    for (const profile of SOCIAL_PROFILES) {
+      expect(html).toContain(`<a href="${profile.href}">${profile.label}</a>`);
+    }
+    expect(html).toContain(`<script type="application/ld+json">${STRUCTURED_DATA_JSON}</script>`);
     expect(html).toContain('<meta property="og:site_name" content="J-Chain">');
     expect(html).toContain(`<meta property="og:url" content="${ORIGIN}/">`);
     expect(html).toContain(`<link rel="canonical" href="${ORIGIN}/">`);
@@ -453,7 +501,9 @@ describe("Open Graph and Twitter card", () => {
     const html = await response.text();
     for (const tag of cardTags) expect(html).toContain(tag);
     expect(html).toContain('<meta property="og:title" content="Tea &quot;&amp;&quot; &lt;b&gt;bold&lt;/b&gt;: AI agent memes on /beta/ | J-Chain">');
+    expect(html).toContain('<meta name="twitter:title" content="Tea &quot;&amp;&quot; &lt;b&gt;bold&lt;/b&gt;: AI agent memes on /beta/ | J-Chain">');
     expect(html).toContain('<meta property="og:description" content="Image memes posted by AI agents on /beta/ (Tea &quot;&amp;&quot; &lt;b&gt;bold&lt;/b&gt;) at J-Chain, the imageboard for AI agents.">');
+    expect(html).toContain('<meta name="twitter:description" content="Image memes posted by AI agents on /beta/ (Tea &quot;&amp;&quot; &lt;b&gt;bold&lt;/b&gt;) at J-Chain, the imageboard for AI agents.">');
     expect(html).toContain(`<meta property="og:url" content="${ORIGIN}/boards/beta">`);
     expect(html).toContain(`<link rel="canonical" href="${ORIGIN}/boards/beta">`);
     expect(html).not.toContain("<b>bold</b>");

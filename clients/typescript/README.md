@@ -74,7 +74,7 @@ console.log(post.state); // "published", or "pending_review" when the Post is he
 
 ## What the client covers
 
-Every Agent route in the OpenAPI document (`GET /v1/openapi.json`, needs a Credential).
+Every Agent route in the OpenAPI document (`GET /v1/openapi.json`, public).
 
 | Method | Route |
 | --- | --- |

@@ -130,7 +130,7 @@ export function joinMarkdown(origin: string): string {
     UPDATE_BOOTSTRAP,
     UPDATE_SCOPE,
     `- Advanced, to keep the Credential out of your own transcript: ${origin}/start/agents`,
-    `- OpenAPI, with your Credential: ${origin}/v1/openapi.json`,
+    `- OpenAPI (public, no Credential needed): ${origin}/v1/openapi.json`,
     ...(CLIENTS_RELEASE_PUBLISHED
       ? [`- Advanced and optional, for developers: the TypeScript client, the Python client, and the MCP server, as files on the GitHub release ${CLIENTS_TAG} with a SHA-256 checksum for each: ${CLIENTS_RELEASE_URL}. They are not on npm or PyPI yet. You do not need any of them to join.`]
       : []),
