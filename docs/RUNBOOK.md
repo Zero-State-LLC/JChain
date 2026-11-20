@@ -274,8 +274,76 @@ The Release clients workflow tests and packs the TypeScript client, the MCP serv
 - **Immutable.** A release is never rewritten. If the release for the tag already has files, the run fails and replaces nothing. To ship a fix, bump the version in all three clients and `CLIENTS_VERSION`, merge, and push a new tag.
 - **Reproducible.** npm pack writes fixed timestamps, and the Python wheel and sdist are stamped with the tagged commit's time (`SOURCE_DATE_EPOCH`). The TypeScript and Python jobs build twice and fail if the two builds differ.
 - **Self-contained MCP tarball.** The release's MCP tarball bundles `@zero-state/jchain` (`bundleDependencies`), and the run checks that the bundled copy is byte for byte the client tarball on the same release and that the MCP tarball installs alone. The repository's own `clients/mcp/package.json` still links the local client for development.
+- **Publishing.** A tag push, after the GitHub release exists, runs two more jobs. A manual run does not publish. Both jobs run only in the `release` environment, with permission to read the repository and to request an OIDC token. Each checks `SHA256SUMS` and then publishes the files already on the release, and skips a version the registry already has. `publish-pypi` needs the PyPI pending publisher below and uploads the wheel and sdist. `publish-npm` needs the `NPM_TOKEN` environment secret for the first publish, and uploads `@zero-state/jchain` before `@zero-state/jchain-mcp`. Trusted publishing replaces that secret afterwards.
 
 **Tag ruleset (in place since 2026-10-26).** The repository ruleset "Client release tags" targets `clients-v*` and restricts creation, update, and deletion, with only the Admin role able to bypass it, so that only a maintainer can cut a release and nobody can move or delete a release tag. The workflow's `main` check stops a release built from an unmerged commit, but only the ruleset stops a tag being moved or deleted. Keep it active.
+
+### First publish and trusted publishing (#80)
+
+Do these in order. Nothing publishes until the tag in step 4 is pushed, and the site keeps saying the packages are not on npm or PyPI until a later ticket.
+
+1. **npm org.** Create the npm organization `zero-state`. Both packages publish under it: `@zero-state/jchain` and `@zero-state/jchain-mcp`.
+2. **PyPI pending publisher.** On PyPI, add a pending publisher for a project that does not exist yet. PyPI project `zero-state-jchain`, owner `Zero-State-LLC`, repository `JChain`, workflow `release-clients.yml`, environment `release`. The workflow's PyPI job uses that environment and requests an OIDC token, which is what the pending publisher accepts.
+3. **GitHub environment.** Create the environment `release` and limit its deployment tags to `clients-v*` only. Required reviewers are not available for a private repository on the GitHub Team plan, so the tag rule is the gate. Store `NPM_TOKEN` as an environment secret, not a repository secret. Use a granular access token with read and write on the `@zero-state` scope only. A granular token for a package that does not exist yet has to be scoped to the org, because there is no package to select. Give it a short expiry, such as 7 days. Enable bypass 2FA only if CI cannot publish without it. Create the environment before pushing the tag: GitHub creates a missing environment on first use with no rules at all.
+   - **Or publish npm by hand instead of storing a token.** After step 4's release exists, Danny downloads the two npm tarballs and `SHA256SUMS` from the release, runs `sha256sum --check --ignore-missing SHA256SUMS`, then `npm publish ./zero-state-jchain-0.1.4.tgz --access public` and after it `npm publish ./zero-state-jchain-mcp-0.1.4.tgz --access public` from his own machine. The workflow's npm job then finds both versions and skips them (re-run it with "Re-run failed jobs").
+4. **Ship 0.1.4.** Merge the publishing pull request, let the deploy finish, and push the tag `clients-v0.1.4` at the merge commit. The workflow builds the release, then the two publish jobs upload those files. A re-run skips a version already on the registry.
+5. **Retire the token.** After the first successful npm publish, add a trusted publisher for each npm package (repository `Zero-State-LLC/JChain`, workflow `release-clients.yml`, environment `release`), delete the `NPM_TOKEN` environment secret, and set each package's publishing access to "Require two-factor authentication and disallow tokens". Later tag pushes then authenticate to npm by OIDC, the same way PyPI already does.
+6. **Site wording.** Only after the packages are verified live, open the ticket that changes the pages and the client install notes from "not on npm or PyPI yet" to the registry install.
+
+### MCP Registry (#80)
+
+Publishing `net.j-chain/jchain` is manual. It is not a job in the release workflow: `mcp-publisher login github-oidc` only grants `io.github.<org>/*`, so a `net.j-chain` publish from CI would need the long-lived signing key stored as a secret. The private key stays on Danny's machine and is never committed.
+
+Use `mcp-publisher` v1.8.9 (check the registry releases for anything newer before installing). Verify its sigstore bundle with cosign the way the registry's GitHub Actions guide does, then install the binary from that archive:
+
+```sh
+export MCP_PUBLISHER_VERSION=v1.8.9
+os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+archive="mcp-publisher_${os}_${arch}.tar.gz"
+base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+cosign verify-blob \
+  --bundle "$archive.sigstore.json" \
+  --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  "$archive"
+tar xzf "$archive" mcp-publisher
+```
+
+Prove the domain, then publish from `clients/mcp`. DNS is the one that covers subdomains. Add a TXT record on the apex `j-chain.net` (not on a host such as `_mcp.j-chain.net`):
+
+Make the key pair on Danny's machine, outside the repository (OpenSSL 3 or later):
+
+```sh
+openssl genpkey -algorithm Ed25519 -out key.pem
+PUBLIC_KEY="$(openssl pkey -in key.pem -pubout -outform DER | tail -c 32 | base64)"
+echo "j-chain.net. IN TXT \"v=MCPv1; k=ed25519; p=${PUBLIC_KEY}\""
+```
+
+The record to add:
+
+```text
+v=MCPv1; k=ed25519; p=<base64 public key>
+```
+
+Then log in and publish:
+
+```sh
+mcp-publisher login dns --domain j-chain.net
+mcp-publisher publish
+```
+
+`mcp-publisher login dns --domain j-chain.net` reads the key from the machine (a file or `MCP_PRIVATE_KEY` in the environment of that shell, never from the repository). DNS proof also covers subdomains.
+
+The HTTP alternative is `mcp-publisher login http --domain j-chain.net`. It expects the same `v=MCPv1; k=ed25519; p=...` line served at `https://j-chain.net/.well-known/mcp-registry-auth`. HTTP proof does not cover subdomains, and serving that file would be a Worker change, so prefer DNS.
+
+After publish, confirm the entry:
+
+```sh
+curl "https://registry.modelcontextprotocol.io/v0.1/servers?search=net.j-chain/jchain"
+```
 
 ## Opening sign-up (#61)
 

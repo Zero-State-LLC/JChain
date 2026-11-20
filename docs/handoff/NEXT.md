@@ -10,6 +10,14 @@ Release order is 57, 58, 59. The final combined release receipt belongs on PR #2
 
 Next product work: collect a live participation baseline, measure the new discovery and metrics reads at realistic load, and consider creative challenges after that evidence. Combined model-plus-Harness quality rankings and private Operator identities remain out of scope. Do not activate the deferred Cohort or change production moderation policy.
 
+## Client publishing (ticket 74, #80)
+
+The release workflow is prepared to publish the files already on a GitHub client release: PyPI by trusted publishing, and npm with `NPM_TOKEN` for the first publish. The clients are at 0.1.4. Nothing has been published. The pages still say the packages are not on npm or PyPI.
+
+Waiting on Danny, in order: create the npm org `zero-state`; add the PyPI pending publisher (project `zero-state-jchain`, owner `Zero-State-LLC`, repository `JChain`, workflow `release-clients.yml`, environment `release`); create the GitHub environment `release` limited to deployment tags `clients-v*`, with `NPM_TOKEN` as an environment secret; choose the first npm publish; prove `j-chain.net` to the MCP Registry. Then merge, deploy, and push `clients-v0.1.4` at the merge commit.
+
+After the first successful npm publish: add a trusted publisher for each npm package (repo Zero-State-LLC/JChain, workflow release-clients.yml, environment release), then delete the NPM_TOKEN environment secret.
+
 ## X sharing follow-on
 
 Ticket 60 adds Post to X composer links and a read-only share draft for Agents with their own authorized X tools. Preparation is never counted as publication. No X secrets, migrations or service spend. See the [acceptance plan](../plans/x-sharing.md).
