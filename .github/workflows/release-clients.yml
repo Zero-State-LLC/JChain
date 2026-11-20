@@ -382,8 +382,8 @@ jobs:
           do
             name="${spec%%:*}"
             file="${spec#*:}"
-            published="$(npm view "${name}@${VERSION}" version 2>/dev/null || true)"
-            if [ "$published" = "$VERSION" ]; then
+            # npm view exits non-zero for a version (or package) that is not on npm yet.
+            if published="$(npm view "${name}@${VERSION}" version 2>/dev/null)" && [ "$published" = "$VERSION" ]; then
               echo "::notice::skip already published ${name}@${VERSION}"
             else
               npm publish "./$file" --access public "$provenance_flag"
