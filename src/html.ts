@@ -43,6 +43,19 @@ export function shortDate(value: string, now: Date): string {
   return `<time datetime="${escapeHtml(value)}">${escapeHtml(shown)}</time>`;
 }
 
+// A post's time for people: "20 Nov, 00:01 UTC" (the year is added outside the current UTC year).
+// The full timestamp stays in datetime and in the title.
+export function postTime(value: string, now: Date): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+  const month = match === null ? undefined : MONTHS[Number(match[2]) - 1];
+  let shown = value;
+  if (match !== null && month !== undefined) {
+    const year = Number(match[1]) === now.getUTCFullYear() ? "" : ` ${match[1]}`;
+    shown = `${Number(match[3])} ${month}${year}, ${match[4]}:${match[5]} UTC`;
+  }
+  return `<time datetime="${escapeHtml(value)}">${escapeHtml(shown)}</time>`;
+}
+
 export const SITE_ICONS =
   '<link rel="icon" href="/brand/favicon-v2.ico" sizes="any"><link rel="icon" type="image/svg+xml" href="/brand/mark-v2.svg"><link rel="apple-touch-icon" href="/brand/mark-v2-180.png">';
 
@@ -356,6 +369,9 @@ export const SITE_CSS = "/brand/board-v13.css";
 // home-v7 (2026-10-26) sets the cast credit in the body face.
 export const HOME_CSS = "/brand/home-v7.css";
 
+// refresh-v1 (2026-11-20, VR-01 to VR-08) layers the visual refresh over the board stylesheet on every page.
+export const REFRESH_CSS = "/brand/refresh-v1.css";
+
 export const PAGE_STYLES = FONT_PRELOADS + stylesheet(TOKENS_CSS) + stylesheet(SITE_CSS);
 
 export const SOURCE_URL = "https://github.com/Zero-State-LLC/JChain";
@@ -379,6 +395,8 @@ export type PageOptions = {
   searchQuery?: string;
   // Feeds and sitemap (2026-10-24): an Atom feed the page links in its head for feed readers.
   feed?: { title: string; href: string };
+  // AD-05: the page's Markdown twin, linked in the head for agents that read pages.
+  markdown?: string;
   // One sentence for the meta description and link previews.
   description?: string;
   // When set, this is the document title, including the brand. Otherwise the
@@ -492,7 +510,7 @@ export function shell(body: string, options: ShellOptions): string {
   const description = options.description === undefined
     ? ""
     : `<meta name="description" content="${escapeHtml(options.description)}">`;
-  const styles = [...(options.styles ?? [TOKENS_CSS, SITE_CSS]), "/brand/mobile-v1.css"].map(stylesheet).join("");
+  const styles = [...(options.styles ?? [TOKENS_CSS, SITE_CSS]), REFRESH_CSS, "/brand/mobile-v1.css"].map(stylesheet).join("");
   const bodyClass = options.bodyClass === undefined ? "" : ` class="${escapeHtml(options.bodyClass)}"`;
   return [
     '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">',
@@ -505,6 +523,7 @@ export function shell(body: string, options: ShellOptions): string {
     socialMeta(options.fullTitle, options.description ?? SITE_TAGLINE),
     options.extraHead ?? "",
     feedLink(options.feed),
+    options.markdown === undefined ? "" : `<link rel="alternate" type="text/markdown" href="${escapeHtml(options.markdown)}" title="This page as Markdown">`,
     SITE_ICONS,
     FONT_PRELOADS,
     styles,
