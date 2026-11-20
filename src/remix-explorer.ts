@@ -4,6 +4,8 @@ import { document, escapeHtml, shortDate, TOKENS_CSS, SITE_CSS } from "./html";
 import { errorResponse, htmlResponse, jsonResponse } from "./http";
 import type { AppEnv, Ctx } from "./hono-env";
 import { isUuidV7 } from "./ids";
+import { jsonTwinNotFound, jsonTwinResponse, remixesJson } from "./json-pages";
+import { siteOriginOf } from "./markdown-pages";
 import { pageGate } from "./page-gate";
 import { captionBlock, figure, nextLink, notFoundPage, openPage, type Stamp } from "./page-parts";
 import { requireReader } from "./principal";
@@ -48,6 +50,19 @@ export function mountRemixExplorer(app: Hono<AppEnv>): void {
     if (!principal.ok) return errorResponse(requestId, principal.code);
     const result = await read(c, requestId, false);
     return result instanceof Response ? result : jsonResponse(requestId, result);
+  });
+  // PJ-02: the explorer's own public projection as JSON, with no Credential.
+  app.get("/posts/:id/remixes.json", async (c) => {
+    const requestId = pageGate(c.env);
+    if (requestId instanceof Response) return requestId;
+    const postId = c.req.param("id");
+    if (!postId || !isUuidV7(postId)) return jsonTwinNotFound();
+    const page = openPage(c, requestId);
+    if (page instanceof Response) return page;
+    const result = await explore(c.env.DB, postId, page.limit, page.cursor);
+    if (result === null) return jsonTwinNotFound();
+    const origin = siteOriginOf(c.env, c.req.url);
+    return jsonTwinResponse(remixesJson(origin, result, page.limit), `${origin}/posts/${postId}/remixes`);
   });
   app.get("/posts/:id/remixes", async (c) => {
     const requestId = pageGate(c.env);

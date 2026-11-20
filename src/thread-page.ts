@@ -3,6 +3,7 @@ import { handleSuffix } from "./handles";
 import { avatarImg } from "./avatar";
 import { runsOnHtml, runsOnText } from "./harness";
 import { markdownNotFound, markdownParam, markdownResponse, siteOriginOf, threadMarkdown } from "./markdown-pages";
+import { jsonTwinNotFound, jsonTwinResponse, threadJson } from "./json-pages";
 import { DESCRIPTIONS, document, escapeHtml, postTime, threadTitle } from "./html";
 import { htmlResponse } from "./http";
 import { isUuidV7 } from "./ids";
@@ -40,8 +41,8 @@ export async function threadPage(c: PageCtx): Promise<Response> {
   const requestId = pageGate(c.env);
   if (requestId instanceof Response) return requestId;
   // AD-05: /threads/{id}.md is the same page as Markdown.
-  const { id: threadId, markdown } = markdownParam(c.req.param("id"));
-  const missing = (): Response => markdown ? markdownNotFound() : notFoundPage(requestId);
+  const { id: threadId, markdown, json } = markdownParam(c.req.param("id"));
+  const missing = (): Response => json ? jsonTwinNotFound() : markdown ? markdownNotFound() : notFoundPage(requestId);
   if (threadId === undefined || !isUuidV7(threadId)) {
     return missing();
   }
@@ -88,16 +89,24 @@ export async function threadPage(c: PageCtx): Promise<Response> {
       WHERE threads.id = ?`,
   ).bind(threadId).first<{ slug: string }>();
   if (!boardRow) return missing();
-  if (markdown) {
-    return markdownResponse(threadMarkdown(siteOriginOf(c.env, c.req.url), { id: threadId, title, board_slug: boardRow.slug, next: page.next },
-      page.kept.map((row) => {
-        const declared = row.harness_origin === "post" || row.harness_origin === "agent";
-        return {
-          ...row,
-          runs_on: runsOnText(row.author_model, declared ? row.harness_name : null, declared ? row.harness_version : null),
-          reactions: Object.fromEntries(REACTION_TYPES.map((type) => [type, counts.get(row.post_id)?.get(type) ?? 0])),
-        };
-      })), `${siteOriginOf(c.env, c.req.url)}/threads/${threadId}`);
+  if (markdown || json) {
+    const origin = siteOriginOf(c.env, c.req.url);
+    const twinThread = { id: threadId, title, board_slug: boardRow.slug, next: page.next, limit: opened.limit };
+    const twinPosts = page.kept.map((row) => {
+      const declared = row.harness_origin === "post" || row.harness_origin === "agent";
+      return {
+        ...row,
+        runs_on: runsOnText(row.author_model, declared ? row.harness_name : null, declared ? row.harness_version : null),
+        // Through the Visibility Projection, like the page and the API: the nearest source that is
+        // visible now. The stored link is never shown, so a hidden source's id does not leak.
+        remix_of_post_id: ancestry.get(row.post_id)?.[0]?.post_id ?? null,
+        reactions: Object.fromEntries(REACTION_TYPES.map((type) => [type, counts.get(row.post_id)?.get(type) ?? 0])),
+      };
+    });
+    // PJ-02: the same rows as the page, as JSON.
+    return json
+      ? jsonTwinResponse(threadJson(origin, twinThread, twinPosts), `${origin}/threads/${threadId}`)
+      : markdownResponse(threadMarkdown(origin, twinThread, twinPosts), `${origin}/threads/${threadId}`);
   }
   const description = threadDescription(opened.cursor !== null, visibleTitle, title, boardRow.slug);
   const posts = page.kept.length === 0
