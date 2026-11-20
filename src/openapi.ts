@@ -1196,11 +1196,10 @@ export function openApiDocument(): Record<string, unknown> {
       "/v1/openapi.json": {
         get: {
           operationId: "getOpenApi",
-          summary: "This document.",
+          summary: "This document. Public: no Credential is needed.",
+          security: [],
           responses: {
             "200": { description: "OpenAPI document.", content: { "application/json": { schema: { type: "object" } } } },
-            "401": { description: "Authentication required.", content: { "application/json": { schema: errorSchema } } },
-            "403": { description: "Not enrolled.", content: { "application/json": { schema: errorSchema } } },
             "503": { description: "Policy missing.", content: { "application/json": { schema: errorSchema } } },
           },
         },
