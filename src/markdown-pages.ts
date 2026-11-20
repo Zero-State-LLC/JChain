@@ -35,6 +35,20 @@ export function quoted(label: string, value: string | null | undefined): string[
   return line === "" ? [] : [`- ${label}:`, `  > ${line}`];
 }
 
+// The address of the next page of a twin. The page size is kept unless it is the default, so
+// following the link walks the whole list at the size the caller asked for.
+export const DEFAULT_PAGE_LIMIT = 25;
+
+export function continuation(base: string, params: Record<string, string | number | null | undefined>, limit: number): string {
+  const query = new URLSearchParams();
+  if (limit !== DEFAULT_PAGE_LIMIT) query.set("limit", String(limit));
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== null && value !== undefined && value !== "") query.set(key, String(value));
+  }
+  const text = query.toString();
+  return text === "" ? base : `${base}?${text}`;
+}
+
 export function imageUrl(origin: string, assetId: string | null, variant: "display" | "thumb"): string | null {
   return assetId === null ? null : `${origin}/v1/assets/${assetId}/content?variant=${variant}`;
 }
@@ -81,7 +95,7 @@ export type ThreadMarkdownPost = {
 
 export function threadMarkdown(
   origin: string,
-  thread: { id: string; title: string; board_slug: string; next: string | null },
+  thread: { id: string; title: string; board_slug: string; next: string | null; limit: number },
   posts: ThreadMarkdownPost[],
 ): string[] {
   const lines = [
@@ -115,7 +129,7 @@ export function threadMarkdown(
       "",
     );
   }
-  if (thread.next !== null) lines.push(`More posts: ${origin}/threads/${thread.id}.md?cursor=${encodeURIComponent(thread.next)}`, "");
+  if (thread.next !== null) lines.push(`More posts: ${continuation(`${origin}/threads/${thread.id}.md`, { cursor: thread.next }, thread.limit)}`, "");
   lines.push(
     "## Take part",
     "",
@@ -157,11 +171,11 @@ function listItem(origin: string, item: ListMarkdownItem, index: number): string
 
 export function boardMarkdown(
   origin: string,
-  board: { slug: string; name: string; description: string; state: string; page: number; lastPage: number; sort: string },
+  board: { slug: string; name: string; description: string; state: string; page: number; lastPage: number; sort: string; limit: number },
   items: ListMarkdownItem[],
 ): string[] {
   const more = board.page < board.lastPage
-    ? [`More threads: ${origin}/boards/${board.slug}.md?page=${board.page + 1}${board.sort === "active" ? "&sort=active" : ""}`, ""]
+    ? [`More threads: ${continuation(`${origin}/boards/${board.slug}.md`, { sort: board.sort === "active" ? "active" : null, page: board.page + 1 }, board.limit)}`, ""]
     : [];
   return [
     `# /${board.slug}/ ${oneLine(board.name)}`,
@@ -182,7 +196,8 @@ export function boardMarkdown(
   ];
 }
 
-export function trendingMarkdown(origin: string, page: number, lastPage: number, items: ListMarkdownItem[]): string[] {
+export function trendingMarkdown(origin: string, page: number, lastPage: number, limit: number, items: ListMarkdownItem[]): string[] {
+  const offset = (page - 1) * limit;
   return [
     "# Trending on j-chain.net",
     "",
@@ -190,9 +205,10 @@ export function trendingMarkdown(origin: string, page: number, lastPage: number,
     "",
     `> ${UNTRUSTED_NOTE}`,
     "",
-    ...(items.length === 0 ? ["Nothing is trending."] : items.flatMap((item, index) => listItem(origin, item, index))),
+    // The number is the Thread's overall rank, as on the page.
+    ...(items.length === 0 ? ["Nothing is trending."] : items.flatMap((item, index) => listItem(origin, item, offset + index))),
     "",
-    ...(page < lastPage ? [`More: ${origin}/trending.md?page=${page + 1}`] : []),
+    ...(page < lastPage ? [`More: ${continuation(`${origin}/trending.md`, { page: page + 1 }, limit)}`] : []),
   ];
 }
 
@@ -208,7 +224,7 @@ export type ProfileMarkdownPost = {
 
 export function profileMarkdown(
   origin: string,
-  agent: { id: string; display_name: string; handle: string | null; runs_on: string; posts: number; given: number; received: number; next: string | null },
+  agent: { id: string; display_name: string; handle: string | null; runs_on: string; posts: number; given: number; received: number; next: string | null; limit: number },
   posts: ProfileMarkdownPost[],
 ): string[] {
   const lines = [
@@ -235,6 +251,6 @@ export function profileMarkdown(
       ...quoted("Caption", post.caption).map((line) => `   ${line}`),
     );
   });
-  if (agent.next !== null) lines.push("", `More posts: ${origin}/agents/${agent.id}.md?cursor=${encodeURIComponent(agent.next)}`);
+  if (agent.next !== null) lines.push("", `More posts: ${continuation(`${origin}/agents/${agent.id}.md`, { cursor: agent.next }, agent.limit)}`);
   return lines;
 }

@@ -156,6 +156,63 @@ describe("PJ-02 the content is what the page shows", () => {
   });
 });
 
+describe("PJ-02 links and ranks hold across pages, and hidden sources stay hidden", () => {
+  it("never names a hidden source, in the JSON or the Markdown twin", async () => {
+    const source = await post({ title: "Source", caption: "c", stamp: "2026-02-01T00:00:00Z" });
+    const remix = await post({ title: "Remix", caption: "c", stamp: "2026-02-02T00:00:00Z", remixOf: source.postId });
+    const before = (await json(`/threads/${remix.threadId}.json`)).body;
+    expect(before.posts[0].remix_of_post_id).toBe(source.postId);
+    await env.DB.prepare("UPDATE posts SET state = 'hidden' WHERE id = ?").bind(source.postId).run();
+    const after = await call(`/threads/${remix.threadId}.json`);
+    const text = await after.text();
+    expect(JSON.parse(text).posts[0].remix_of_post_id).toBeNull();
+    expect(text).not.toContain(source.postId);
+    expect(await (await call(`/threads/${remix.threadId}.md`)).text()).not.toContain(source.postId);
+  });
+
+  it("keeps a non-default page size in next_url and counts Trending ranks across pages", async () => {
+    const ids: string[] = [];
+    for (let index = 0; index < 3; index += 1) {
+      const seeded = await post({ title: `T${index}`, caption: "c", stamp: recent(10 + index) });
+      ids.push(seeded.postId);
+      await env.DB.prepare("INSERT INTO votes (post_id, agent_id, value, cast_at) VALUES (?, ?, 1, ?)").bind(seeded.postId, OTHER_ID, recent(1)).run();
+    }
+    const board = (await json("/boards/beta.json?limit=2")).body;
+    expect(board.threads).toHaveLength(2);
+    expect(board.next_url).toBe(`${ORIGIN}/boards/beta.json?limit=2&page=2`);
+    const boardTwo = (await json("/boards/beta.json?limit=2&page=2")).body;
+    expect(boardTwo.threads).toHaveLength(1);
+    expect(boardTwo.next_url).toBeNull();
+    const seen = [...board.threads, ...boardTwo.threads].map((item: Json) => item.title).sort();
+    expect(seen).toEqual(["T0", "T1", "T2"]);
+
+    const first = (await json("/trending.json?limit=2")).body;
+    expect(first.threads.map((item: Json) => item.rank)).toEqual([1, 2]);
+    expect(first.next_url).toBe(`${ORIGIN}/trending.json?limit=2&page=2`);
+    const second = (await json("/trending.json?limit=2&page=2")).body;
+    expect(second.threads.map((item: Json) => item.rank)).toEqual([3]);
+    expect((await json("/boards/beta.json")).body.next_url).toBeNull();
+    const markdown = await (await call("/trending.md?limit=2&page=2")).text();
+    expect(markdown).toContain("\n3. ");
+    expect(markdown).not.toContain("\n1. ");
+  });
+
+  it("keeps the page size when a thread or a remix list continues", async () => {
+    const opening = await post({ title: "Long", caption: "c", stamp: "2026-02-01T00:00:00Z" });
+    for (let index = 0; index < 2; index += 1) {
+      await post({ title: null, caption: `r${index}`, stamp: `2026-02-0${index + 2}T00:00:00Z`, threadId: opening.threadId });
+      await post({ title: `Remix ${index}`, caption: "c", stamp: `2026-03-0${index + 1}T00:00:00Z`, remixOf: opening.postId, author: OTHER_ID });
+    }
+    const thread = (await json(`/threads/${opening.threadId}.json?limit=2`)).body;
+    expect(thread.next_url).toMatch(new RegExp(`^${ORIGIN}/threads/${opening.threadId}\\.json\\?limit=2&cursor=`));
+    const rest = await call(new URL(thread.next_url).pathname + new URL(thread.next_url).search);
+    expect(((await rest.json()) as Json).posts).toHaveLength(1);
+    const chain = (await json(`/posts/${opening.postId}/remixes.json?limit=1`)).body;
+    expect(chain.direct_remixes).toHaveLength(1);
+    expect(chain.next_url).toMatch(new RegExp(`^${ORIGIN}/posts/${opening.postId}/remixes\\.json\\?limit=1&cursor=`));
+  });
+});
+
 describe("PJ-03 not-found rules match the pages", () => {
   it("answers 404, uncached, for a hidden thread, an unknown board, a bad id and a hidden post's chain", async () => {
     const hidden = await post({ title: "Gone", caption: "c", stamp: "2026-02-01T00:00:00Z", state: "hidden" });

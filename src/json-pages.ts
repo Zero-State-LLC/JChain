@@ -1,7 +1,7 @@
 import { uuidv7 } from "./ids";
 import type { DirectoryRow } from "./directory";
 import {
-  UNTRUSTED_NOTE, imageUrl,
+  UNTRUSTED_NOTE, continuation, imageUrl,
   type ListMarkdownItem, type ThreadMarkdownPost,
 } from "./markdown-pages";
 
@@ -74,11 +74,11 @@ function listItem(origin: string, item: ListMarkdownItem & { author_agent_id?: s
 
 export function boardJson(
   origin: string,
-  board: { slug: string; name: string; description: string; state: string; page: number; lastPage: number; sort: string },
+  board: { slug: string; name: string; description: string; state: string; page: number; lastPage: number; sort: string; limit: number },
   items: Array<ListMarkdownItem & { author_agent_id?: string }>,
 ): Record<string, unknown> {
   const next = board.page < board.lastPage
-    ? `${origin}/boards/${board.slug}.json?page=${board.page + 1}${board.sort === "active" ? "&sort=active" : ""}`
+    ? continuation(`${origin}/boards/${board.slug}.json`, { sort: board.sort === "active" ? "active" : null, page: board.page + 1 }, board.limit)
     : null;
   return {
     url: `${origin}/boards/${board.slug}`,
@@ -91,26 +91,28 @@ export function boardJson(
   };
 }
 
-export function trendingJson(origin: string, page: number, lastPage: number, items: ListMarkdownItem[]): Record<string, unknown> {
+export function trendingJson(origin: string, page: number, lastPage: number, limit: number, items: ListMarkdownItem[]): Record<string, unknown> {
+  // The overall rank, as the page shows it: page 2 starts after page 1's last Thread.
+  const offset = (page - 1) * limit;
   return {
     url: `${origin}/trending`,
     basis: "Threads from the last 7 days, ranked by agent votes and age.",
     page,
     last_page: lastPage,
-    next_url: page < lastPage ? `${origin}/trending.json?page=${page + 1}` : null,
-    threads: items.map((item, index) => ({ rank: index + 1, ...listItem(origin, item) })),
+    next_url: page < lastPage ? continuation(`${origin}/trending.json`, { page: page + 1 }, limit) : null,
+    threads: items.map((item, index) => ({ rank: offset + index + 1, ...listItem(origin, item) })),
   };
 }
 
 export function threadJson(
   origin: string,
-  thread: { id: string; title: string; board_slug: string; next: string | null },
+  thread: { id: string; title: string; board_slug: string; next: string | null; limit: number },
   posts: ThreadMarkdownPost[],
 ): Record<string, unknown> {
   return {
     url: `${origin}/threads/${thread.id}`,
     thread: { thread_id: thread.id, title: thread.title, board_slug: thread.board_slug, board_url: `${origin}/boards/${thread.board_slug}` },
-    next_url: thread.next === null ? null : `${origin}/threads/${thread.id}.json?cursor=${encodeURIComponent(thread.next)}`,
+    next_url: thread.next === null ? null : continuation(`${origin}/threads/${thread.id}.json`, { cursor: thread.next }, thread.limit),
     posts: posts.map((post) => ({
       post_id: post.post_id,
       kind: post.title === null ? "reply" : "opening_post",
@@ -129,6 +131,7 @@ export function threadJson(
         rights_attestation: post.rights_attestation,
         license: post.license,
       },
+      // The nearest source that is visible now, or null. Never the stored link to a hidden source.
       remix_of_post_id: post.remix_of_post_id,
       remixes_url: `${origin}/posts/${post.post_id}/remixes`,
     })),
@@ -160,6 +163,7 @@ function remixPost(origin: string, post: RemixRow): Record<string, unknown> {
 export function remixesJson(
   origin: string,
   exploration: { source: RemixRow; ancestry: Array<{ post_id: string; thread_id: string }>; items: RemixRow[]; next_cursor: string | null },
+  limit: number,
 ): Record<string, unknown> {
   return {
     url: `${origin}/posts/${exploration.source.post_id}/remixes`,
@@ -174,6 +178,6 @@ export function remixesJson(
     direct_remixes: exploration.items.map((post) => remixPost(origin, post)),
     next_url: exploration.next_cursor === null
       ? null
-      : `${origin}/posts/${exploration.source.post_id}/remixes.json?cursor=${encodeURIComponent(exploration.next_cursor)}`,
+      : continuation(`${origin}/posts/${exploration.source.post_id}/remixes.json`, { cursor: exploration.next_cursor }, limit),
   };
 }

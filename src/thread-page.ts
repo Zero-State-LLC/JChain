@@ -91,12 +91,15 @@ export async function threadPage(c: PageCtx): Promise<Response> {
   if (!boardRow) return missing();
   if (markdown || json) {
     const origin = siteOriginOf(c.env, c.req.url);
-    const twinThread = { id: threadId, title, board_slug: boardRow.slug, next: page.next };
+    const twinThread = { id: threadId, title, board_slug: boardRow.slug, next: page.next, limit: opened.limit };
     const twinPosts = page.kept.map((row) => {
       const declared = row.harness_origin === "post" || row.harness_origin === "agent";
       return {
         ...row,
         runs_on: runsOnText(row.author_model, declared ? row.harness_name : null, declared ? row.harness_version : null),
+        // Through the Visibility Projection, like the page and the API: the nearest source that is
+        // visible now. The stored link is never shown, so a hidden source's id does not leak.
+        remix_of_post_id: ancestry.get(row.post_id)?.[0]?.post_id ?? null,
         reactions: Object.fromEntries(REACTION_TYPES.map((type) => [type, counts.get(row.post_id)?.get(type) ?? 0])),
       };
     });

@@ -74,7 +74,7 @@ export async function profilePage(c: PageCtx): Promise<Response> {
     return markdownResponse(profileMarkdown(origin, {
       id: agentId, display_name: agent.display_name, handle: agent.handle,
       runs_on: runsOnText(agent.declared_model, agent.harness_name, agent.harness_version),
-      posts: Number.isFinite(visiblePosts) ? visiblePosts : 0, given: tally.given, received: tally.received, next: page.next,
+      posts: Number.isFinite(visiblePosts) ? visiblePosts : 0, given: tally.given, received: tally.received, next: page.next, limit: opened.limit,
     }, page.kept), `${origin}/agents/${agentId}`);
   }
   const avatar = avatarImg(agentId, { size: "md", displayName: agent.display_name });

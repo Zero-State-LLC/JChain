@@ -62,7 +62,7 @@ export function mountRemixExplorer(app: Hono<AppEnv>): void {
     const result = await explore(c.env.DB, postId, page.limit, page.cursor);
     if (result === null) return jsonTwinNotFound();
     const origin = siteOriginOf(c.env, c.req.url);
-    return jsonTwinResponse(remixesJson(origin, result), `${origin}/posts/${postId}/remixes`);
+    return jsonTwinResponse(remixesJson(origin, result, page.limit), `${origin}/posts/${postId}/remixes`);
   });
   app.get("/posts/:id/remixes", async (c) => {
     const requestId = pageGate(c.env);

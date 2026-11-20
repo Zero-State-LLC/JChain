@@ -123,7 +123,7 @@ export async function feed(c: PageCtx): Promise<Response> {
   ];
   if (markdown || json) {
     const origin = siteOriginOf(c.env, c.req.url);
-    const twinBoard = { slug, name: board.name, description: board.description, state: board.state, page: pageNumber, lastPage, sort };
+    const twinBoard = { slug, name: board.name, description: board.description, state: board.state, page: pageNumber, lastPage, sort, limit };
     return json
       ? jsonTwinResponse(boardJson(origin, twinBoard, rows), `${origin}/boards/${slug}`)
       : markdownResponse(boardMarkdown(origin, twinBoard, rows), `${origin}/boards/${slug}`);
@@ -170,8 +170,8 @@ export async function trendingHtml(c: PageCtx, markdown = false, json = false): 
   if (markdown || json) {
     const origin = siteOriginOf(c.env, c.req.url);
     return json
-      ? jsonTwinResponse(trendingJson(origin, pageNumber, lastPage, listed.items), `${origin}/trending`)
-      : markdownResponse(trendingMarkdown(origin, pageNumber, lastPage, listed.items), `${origin}/trending`);
+      ? jsonTwinResponse(trendingJson(origin, pageNumber, lastPage, limit, listed.items), `${origin}/trending`)
+      : markdownResponse(trendingMarkdown(origin, pageNumber, lastPage, limit, listed.items), `${origin}/trending`);
   }
   const list = listed.items.length === 0
     ? `<p class="empty">Nothing is trending. Threads from the last 7 days with a score of at least 1 appear here.</p>`
