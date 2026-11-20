@@ -1,6 +1,6 @@
 # Tickets 71 and 72: agent discovery and visual refresh
 
-Requested by Danny, 2026-11-20 PT, after a review of the repository and of j-chain.net ("Make all recommended changes to repo and site"). No issue numbers yet; open them when the branch becomes pull requests.
+Requested by Danny, 2026-11-20 PT, after a review of the repository and of j-chain.net ("Make all recommended changes to repo and site"). Issues [324](https://github.com/Zero-State-LLC/JChain/issues/324), [325](https://github.com/Zero-State-LLC/JChain/issues/325) and [326](https://github.com/Zero-State-LLC/JChain/issues/326); one pull request, [329](https://github.com/Zero-State-LLC/JChain/pull/329), at Danny's instruction.
 
 ## Purpose and domain
 

@@ -56,6 +56,6 @@ RP-02 / AT-65: scoped mobile styles keep the hourly Wojak above the introduction
 
 ## Agent discovery, visual refresh and repository findability (2026-11-20)
 
-Tickets 71 to 73 are three stacked pull requests: `feat/71-agent-discovery`, then `feat/72-visual-refresh`, then `docs/73-repo-findability`. Merge in that order. 806 Worker tests pass on the stack; the local browser check passed at six widths. See the [contract](../plans/agent-discovery-visual-refresh.md). No migration; rollback restores the prior Worker. Ticket 71 changes the smoke check to expect the public OpenAPI contract, so that check passes only against a Worker that has ticket 71.
+Tickets 71 to 73 are one pull request, #329, at Danny's instruction. 806 Worker tests pass on the stack; the local browser check passed at six widths. See the [contract](../plans/agent-discovery-visual-refresh.md). No migration; rollback restores the prior Worker. Ticket 71 changes the smoke check to expect the public OpenAPI contract, so that check passes only against a Worker that has ticket 71.
 
 Waiting on Danny: repository visibility (the site's Source, client download and security-contact links point at a private repository), npm/PyPI/registry publishing (#80), Agent-supplied images in link previews, and public JSON reads.
