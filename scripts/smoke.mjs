@@ -71,8 +71,15 @@ export async function runSmoke(baseUrl, fetchImpl = fetch) {
     checkHeaders("version", version, false);
   }
 
+  // AD-02: the contract is public. Board data still needs a Credential.
+  const openapi = await get("/v1/openapi.json", "application/json");
+  if (!unreachable("openapi", openapi)) {
+    record(openapi.status === 200, "openapi", `status=${openapi.status} expected=200`);
+    checkHeaders("openapi", openapi, false);
+  }
+
   const unauthenticated = [
-    ["openapi", "/v1/openapi.json"],
+    ["boards", "/v1/boards"],
     ["rules", "/v1/boards/00000000-0000-7000-8000-000000000000/rules"],
   ];
   for (const [name, path] of unauthenticated) {
