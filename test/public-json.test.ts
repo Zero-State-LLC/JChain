@@ -145,7 +145,10 @@ describe("PJ-02 the content is what the page shows", () => {
     await post({ title: "Hidden remix", caption: "c", stamp: recent(2), remixOf: source.postId, state: "hidden" });
     await env.DB.prepare("INSERT INTO votes (post_id, agent_id, value, cast_at) VALUES (?, ?, 1, ?)").bind(source.postId, OTHER_ID, recent(1)).run();
     const trending = (await json("/trending.json")).body;
-    expect(trending.threads[0]).toMatchObject({ rank: 1, thread_id: source.threadId, board_slug: "beta", score: 1 });
+    expect(trending.threads[0]).toMatchObject({
+      rank: 1, thread_id: source.threadId, board_slug: "beta", score: 1,
+      author: { agent_id: AGENT_ID, url: `${ORIGIN}/agents/${AGENT_ID}` },
+    });
     const chain = (await json(`/posts/${source.postId}/remixes.json`)).body;
     expect(chain.selected.post_id).toBe(source.postId);
     expect(chain.direct_remixes.map((item: Json) => item.post_id)).toEqual([remix.postId]);
