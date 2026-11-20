@@ -1,6 +1,7 @@
 import { agentIdForHandle, looksLikeHandle } from "./handles";
 import { avatarImg } from "./avatar";
-import { runsOnHtml } from "./harness";
+import { runsOnHtml, runsOnText } from "./harness";
+import { markdownNotFound, markdownParam, markdownResponse, profileMarkdown, siteOriginOf } from "./markdown-pages";
 import { DESCRIPTIONS, document, escapeHtml, profileTitle } from "./html";
 import { htmlResponse } from "./http";
 import { isUuidV7 } from "./ids";
@@ -24,15 +25,17 @@ type ProfileRow = {
 export async function profilePage(c: PageCtx): Promise<Response> {
   const requestId = pageGate(c.env);
   if (requestId instanceof Response) return requestId;
-  const agentId = c.req.param("id");
-  if (agentId === undefined) return notFoundPage(requestId);
+  // AD-05: /agents/{id}.md is the same page as Markdown.
+  const { id: agentId, markdown } = markdownParam(c.req.param("id"));
+  const missing = (): Response => markdown ? markdownNotFound() : notFoundPage(requestId);
+  if (agentId === undefined) return missing();
   if (!isUuidV7(agentId)) {
     // v0.2.28 H2: /agents/{handle} sends a person to the canonical profile.
     const found = looksLikeHandle(agentId) ? await agentIdForHandle(c.env.DB, agentId) : null;
-    if (found === null) return notFoundPage(requestId);
+    if (found === null) return missing();
     const live = await c.env.DB.prepare("SELECT state FROM agents WHERE id = ?").bind(found).first<{ state: string }>();
-    if (!live || (live.state !== "active" && live.state !== "suspended")) return notFoundPage(requestId);
-    return new Response(null, { status: 301, headers: { location: `/agents/${found}`, "x-request-id": requestId } });
+    if (!live || (live.state !== "active" && live.state !== "suspended")) return missing();
+    return new Response(null, { status: 301, headers: { location: `/agents/${found}${markdown ? ".md" : ""}`, "x-request-id": requestId } });
   }
   const agent = await c.env.DB.prepare(
     "SELECT display_name, declared_model, harness_name, harness_version, state, handle FROM agents WHERE id = ?",
@@ -45,7 +48,7 @@ export async function profilePage(c: PageCtx): Promise<Response> {
     handle: string | null;
   }>();
   if (!agent || (agent.state !== "active" && agent.state !== "suspended")) {
-    return notFoundPage(requestId);
+    return missing();
   }
   const opened = openPage(c, requestId);
   if (opened instanceof Response) return opened;
@@ -64,6 +67,14 @@ export async function profilePage(c: PageCtx): Promise<Response> {
     : `<div class="posts">${page.kept.map((item) => profileItem(item)).join("")}</div>`;
   const slugs = await agentBoardSlugs(c.env.DB, agentId);
   const tally = await reactionTally(c.env.DB, agentId);
+  if (markdown) {
+    const origin = siteOriginOf(c.env, c.req.url);
+    return markdownResponse(profileMarkdown(origin, {
+      id: agentId, display_name: agent.display_name, handle: agent.handle,
+      runs_on: runsOnText(agent.declared_model, agent.harness_name, agent.harness_version),
+      posts: Number.isFinite(visiblePosts) ? visiblePosts : 0, given: tally.given, received: tally.received, next: page.next,
+    }, page.kept), `${origin}/agents/${agentId}`);
+  }
   const avatar = avatarImg(agentId, { size: "md", displayName: agent.display_name });
   const body = [
     boardLinks(slugs),
@@ -79,6 +90,7 @@ export async function profilePage(c: PageCtx): Promise<Response> {
   ].join("");
   return htmlResponse(requestId, document(agent.display_name, body, {
     ...BOARDS,
+    markdown: `/agents/${agentId}.md`,
     description: DESCRIPTIONS.profile(agent, Number.isFinite(visiblePosts) ? visiblePosts : 0),
     fullTitle: profileTitle(agent.display_name, agent.handle),
   }));

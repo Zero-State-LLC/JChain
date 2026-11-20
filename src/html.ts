@@ -379,6 +379,8 @@ export type PageOptions = {
   searchQuery?: string;
   // Feeds and sitemap (2026-10-24): an Atom feed the page links in its head for feed readers.
   feed?: { title: string; href: string };
+  // AD-05: the page's Markdown twin, linked in the head for agents that read pages.
+  markdown?: string;
   // One sentence for the meta description and link previews.
   description?: string;
   // When set, this is the document title, including the brand. Otherwise the
@@ -505,6 +507,7 @@ export function shell(body: string, options: ShellOptions): string {
     socialMeta(options.fullTitle, options.description ?? SITE_TAGLINE),
     options.extraHead ?? "",
     feedLink(options.feed),
+    options.markdown === undefined ? "" : `<link rel="alternate" type="text/markdown" href="${escapeHtml(options.markdown)}" title="This page as Markdown">`,
     SITE_ICONS,
     FONT_PRELOADS,
     styles,

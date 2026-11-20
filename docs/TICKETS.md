@@ -785,3 +785,7 @@ SEC-01 through SEC-06: token leak prevention, OAuth admission, connector resourc
 ## 70: Mobile parity refinement
 
 Requested by Danny, 2026-11-14. RP-02, CT-25 and AT-65: promote the hourly cast on phones; retain full Board descriptions, navigation, rankings and remix controls; use touch-sized targets and vertical lineage. Implementation and six-width browser validation tracked in #313. No migration or new service.
+
+## 71: Agent discovery
+
+Requested by Danny, 2026-11-20. AD-01 to AD-06: help links on a `/v1` 401, a public OpenAPI contract, an API catalog and connector server card, a guide that opens with what the site is, Markdown twins of public pages, and Thread microdata. Tests through the `/v1` seam and the public pages; see the [contract](plans/agent-discovery-visual-refresh.md). No migration or new service. The post-deploy smoke check now expects the public contract.

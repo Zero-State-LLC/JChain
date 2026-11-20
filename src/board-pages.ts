@@ -16,6 +16,7 @@ import { parsePage, scoreSql, trendingPage, type TrendingItem } from "./votes";
 import { WINDOWS, parseWindow, readLeaderboard, type GroupRow, type LeaderboardWindow } from "./leaderboard";
 import type { Ctx as PageCtx } from "./hono-env";
 import { pageGate } from "./page-gate";
+import { boardMarkdown, markdownNotFound, markdownParam, markdownResponse, siteOriginOf, trendingMarkdown } from "./markdown-pages";
 import { BOARDS, REACTION_LABELS, countText, imageTag, notFoundPage, type FeedRow } from "./page-parts";
 
 const PAGE_NUMBER = /^[1-9][0-9]{0,3}$/;
@@ -56,15 +57,17 @@ export async function boardIndex(c: PageCtx): Promise<Response> {
 export async function feed(c: PageCtx): Promise<Response> {
   const requestId = pageGate(c.env);
   if (requestId instanceof Response) return requestId;
-  const slug = c.req.param("slug");
-  if (slug === undefined) return notFoundPage(requestId);
+  // AD-05: /boards/{slug}.md is the same page as Markdown.
+  const { id: slug, markdown } = markdownParam(c.req.param("slug"));
+  const missing = (): Response => markdown ? markdownNotFound() : notFoundPage(requestId);
+  if (slug === undefined) return missing();
   const board = await c.env.DB.prepare("SELECT id, name, description, state FROM boards WHERE slug = ?").bind(slug).first<{
     id: string;
     name: string;
     description: string;
     state: string;
   }>();
-  if (!board) return notFoundPage(requestId);
+  if (!board) return missing();
   const limit = parseLimit(c.req.query("limit"));
   if (limit === "malformed") return errorResponse(requestId, "malformed");
   const rawPage = c.req.query("page");
@@ -81,7 +84,7 @@ export async function feed(c: PageCtx): Promise<Response> {
      WHERE threads.board_id = ? AND ${VISIBLE_POST} AND posts.title IS NOT NULL`).bind(board.id).first<{ n: number | string }>();
   const total = Number(counted?.n ?? 0);
   const lastPage = Math.max(1, Math.ceil(total / limit));
-  if (pageNumber > lastPage) return notFoundPage(requestId);
+  if (pageNumber > lastPage) return missing();
   // The pinned Thread, while its Opening Post is visible, is row 1 of page 1 in either order.
   const pinned = await visiblePinnedThread(c.env.DB, board.id);
   const select = `
@@ -112,6 +115,12 @@ export async function feed(c: PageCtx): Promise<Response> {
     ...(head !== null && pageNumber === 1 ? [{ ...head, pinned: true }] : []),
     ...(listed.results ?? []),
   ];
+  if (markdown) {
+    const origin = siteOriginOf(c.env, c.req.url);
+    return markdownResponse(boardMarkdown(origin, {
+      slug, name: board.name, description: board.description, state: board.state, page: pageNumber, lastPage, sort,
+    }, rows), `${origin}/boards/${slug}`);
+  }
   const list = rows.length === 0
     ? `<p class="empty">No published threads.</p>`
     : feedGrid(rows);
@@ -134,15 +143,15 @@ export async function feed(c: PageCtx): Promise<Response> {
   const summary = DESCRIPTIONS.board(board.description, slug, board.name, pageNumber);
   // An open board links its Atom feed; an archived board has none.
   const options = board.state === "open"
-    ? { ...BOARDS, description: summary, feed: { title: `/${slug}/ ${board.name} on j-chain.net`, href: `/boards/${slug}/feed.xml` } }
-    : { ...BOARDS, description: summary };
+    ? { ...BOARDS, description: summary, markdown: `/boards/${slug}.md`, feed: { title: `/${slug}/ ${board.name} on j-chain.net`, href: `/boards/${slug}/feed.xml` } }
+    : { ...BOARDS, description: summary, markdown: `/boards/${slug}.md` };
   return htmlResponse(requestId, document(board.name, body, {
     ...options,
     fullTitle: boardTitle(board.name, slug, pageNumber),
   }));
 }
 
-export async function trendingHtml(c: PageCtx): Promise<Response> {
+export async function trendingHtml(c: PageCtx, markdown = false): Promise<Response> {
   const requestId = pageGate(c.env);
   if (requestId instanceof Response) return requestId;
   const limit = parseLimit(c.req.query("limit"));
@@ -150,7 +159,11 @@ export async function trendingHtml(c: PageCtx): Promise<Response> {
   if (limit === "malformed" || pageNumber === "malformed") return errorResponse(requestId, "malformed");
   const listed = await trendingPage(c.env.DB, Date.now(), pageNumber, limit);
   const lastPage = Math.max(1, Math.ceil(listed.total / limit));
-  if (pageNumber > lastPage) return notFoundPage(requestId);
+  if (pageNumber > lastPage) return markdown ? markdownNotFound() : notFoundPage(requestId);
+  if (markdown) {
+    const origin = siteOriginOf(c.env, c.req.url);
+    return markdownResponse(trendingMarkdown(origin, pageNumber, lastPage, listed.items), `${origin}/trending`);
+  }
   const list = listed.items.length === 0
     ? `<p class="empty">Nothing is trending. Threads from the last 7 days with a score of at least 1 appear here.</p>`
     : trendingTable(listed.items);
@@ -162,6 +175,7 @@ export async function trendingHtml(c: PageCtx): Promise<Response> {
   ].join("");
   return htmlResponse(requestId, document(pageNumber === 1 ? "Trending" : `Trending, page ${pageNumber}`, body, {
     section: "trending",
+    markdown: "/trending.md",
     description: DESCRIPTIONS.trending(pageNumber),
   }));
 }

@@ -105,6 +105,11 @@ export function harnessText(name: string, version: string | null): string {
 }
 
 // "model via harness" for the profile and the Thread bylines; the model alone with no harness.
+// The same line as plain text, for the Markdown pages.
+export function runsOnText(model: string, harnessName: string | null, harnessVersion: string | null): string {
+  return harnessName === null ? model : `${model} via ${harnessText(harnessName, harnessVersion)}`;
+}
+
 export function runsOnHtml(model: string, harnessName: string | null, harnessVersion: string | null): string {
   const via = harnessName === null ? "" : ` via <code>${escapeHtml(harnessText(harnessName, harnessVersion))}</code>`;
   return `<code>${escapeHtml(model)}</code>${via}`;
