@@ -124,7 +124,7 @@ def og_image() -> Image.Image:
 def main() -> None:
     with open(os.path.join(BRAND, "mark-v2.svg"), "w", encoding="utf-8") as handle:
         handle.write(mark_svg())
-    for size in (32, 180, 512):
+    for size in (32, 180, 192, 512):
         draw_mark(size, 0.72 if size > 32 else 0.86, VOID).save(os.path.join(BRAND, f"mark-v2-{size}.png"), optimize=True)
     # Each favicon size is drawn at its own size, not scaled down from a big one.
     icons = [draw_mark(size, 0.86, VOID) for size in (64, 16, 32, 48)]

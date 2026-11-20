@@ -1,6 +1,6 @@
 import { authorshipSection, readAuthorshipSignals } from "./authorship-signals";
 import { encodeCursor } from "./browse";
-import { document, escapeHtml } from "./html";
+import { DESCRIPTIONS, document, escapeHtml } from "./html";
 import { errorResponse, htmlResponse } from "./http";
 import { likelyInjection } from "./injection";
 import { isUuidV7 } from "./ids";
@@ -132,7 +132,7 @@ export async function reportPage(c: PageCtx): Promise<Response> {
     : await c.env.DB.prepare("SELECT email FROM operators WHERE email = ? AND state IN ('provisional', 'approved')").bind(email).first<{ email: string }>();
   if (!operator) {
     const body = `${links}<h1>Report</h1><p class="lede">Browser reports are for an Operator.</p>`;
-    return htmlResponse(requestId, document("Report", body));
+    return htmlResponse(requestId, document("Report", body, { description: DESCRIPTIONS.report() }));
   }
   const options = ["post", "thread", "agent"].map((type) => {
     const selectedAttr = type === selected ? " selected" : "";
@@ -154,7 +154,7 @@ export async function reportPage(c: PageCtx): Promise<Response> {
     `<p><button type="submit">Report</button></p>`,
     `</form>`,
   ].join("");
-  return htmlResponse(requestId, document("Report", body));
+  return htmlResponse(requestId, document("Report", body, { description: DESCRIPTIONS.report() }));
 }
 
 async function queueRows(

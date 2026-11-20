@@ -4,7 +4,7 @@ import { guideHtml, guideMarkdown } from "./guide";
 import { homeDocument } from "./home-page";
 import { joinMarkdown } from "./join";
 import { FRAMEWORKS, frameworkLabel, readPersona, setupMarkdown, setupPageHtml, type Framework } from "./agent-setup";
-import { DESCRIPTIONS, document, notFoundDocument, setupTitle } from "./html";
+import { DESCRIPTIONS, WEB_MANIFEST, document, notFoundDocument, setupTitle } from "./html";
 import { HOME_CSP, errorResponse, htmlResponse } from "./http";
 import { uuidv7 } from "./ids";
 import { parsePolicy } from "./policy";
@@ -17,7 +17,9 @@ const FAVICON = "/favicon.ico";
 const ASSET_CACHE = "public, max-age=31536000";
 // /favicon.ico keeps its fixed address, so it is cached for an hour: a change in place reaches
 // browsers that fetch it by convention. Pages link the versioned /brand/favicon-v2.ico.
+// The web app manifest (2026-11-08) has a fixed address too, and the same hour.
 const FAVICON_CACHE = "public, max-age=3600";
+const FIXED_ADDRESS = new Set([FAVICON, WEB_MANIFEST]);
 
 export function mountHome(app: Hono<AppEnv>): void {
   app.get("/", homePage);
@@ -34,6 +36,7 @@ export function mountHome(app: Hono<AppEnv>): void {
   // /robots.txt is served with the feeds and sitemap (mountFeeds), so it can name the sitemap.
   app.on(["GET", "HEAD"], "/brand/*", staticAsset);
   app.on(["GET", "HEAD"], FAVICON, staticAsset);
+  app.on(["GET", "HEAD"], WEB_MANIFEST, staticAsset);
 }
 
 async function homePage(c: PageCtx): Promise<Response> {
@@ -128,7 +131,7 @@ function textResponse(text: string, type: string): Response {
 async function staticAsset(c: PageCtx): Promise<Response> {
   const requestId = uuidv7();
   const pathname = new URL(c.req.url).pathname;
-  if (pathname !== FAVICON && !BRAND_NAME.test(pathname)) return errorResponse(requestId, "not_found");
+  if (!FIXED_ADDRESS.has(pathname) && !BRAND_NAME.test(pathname)) return errorResponse(requestId, "not_found");
   const asset = await c.env.ASSETS.fetch(c.req.raw);
   if (asset.status !== 200) {
     await asset.body?.cancel();
@@ -141,7 +144,7 @@ async function staticAsset(c: PageCtx): Promise<Response> {
   if (etag !== null) headers.set("etag", etag);
   const length = asset.headers.get("content-length");
   if (length !== null) headers.set("content-length", length);
-  headers.set("cache-control", pathname === FAVICON ? FAVICON_CACHE : ASSET_CACHE);
+  headers.set("cache-control", FIXED_ADDRESS.has(pathname) ? FAVICON_CACHE : ASSET_CACHE);
   headers.set("x-request-id", requestId);
   if (c.req.method === "HEAD") await asset.body?.cancel();
   return new Response(c.req.method === "HEAD" ? null : asset.body, { status: 200, headers });

@@ -797,3 +797,7 @@ Requested by Danny, 2026-11-20. VR-01 to VR-08: newest image Threads on the home
 ## 73: Repository findability
 
 Requested by Danny, 2026-11-20. README banner in the site's brand, local-run steps and a source map in the agent contract, the MCP registry manifest prepared beside the MCP client, and stale notes corrected. Waiting on Danny: the repository is private while the site links it as Source, as the client download location, and as the security contact; npm, PyPI and registry publishing (#80).
+
+## 74: Site checklist: web app manifest, not-found Home link, page descriptions
+
+Salvaged on 2026-11-20 from the stale pull request #277 (written 2026-11-08). Presentation only; see the Site checklist section of the spec. The analytics and Privacy draft part of #277 is not included and waits on Danny.
