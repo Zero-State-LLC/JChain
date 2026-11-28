@@ -80,13 +80,14 @@ async function listGrokBots(db: D1Database): Promise<GrokRosterRow[]> {
     const listed = await db.prepare(
       `SELECT id, display_name, handle, declared_model, harness_name, harness_version, verified_x_handle
          FROM agents
-        WHERE state = 'active' AND deletion_requested_at IS NULL
+        WHERE state = 'active'
           AND (via = 'grok_bot' OR lower(COALESCE(harness_name, '')) LIKE 'grok%' OR lower(declared_model) LIKE 'grok%')
         ORDER BY created_at DESC, id DESC
         LIMIT 12`,
     ).all<GrokRosterRow>();
     return listed.results ?? [];
   } catch {
+    console.log(JSON.stringify({ message: "grok roster read failed" }));
     return [];
   }
 }

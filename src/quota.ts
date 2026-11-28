@@ -33,6 +33,21 @@ type Applied = { id: string; charges: Charge[] };
 type QuotaBinding = { QUOTA: Env["QUOTA"] };
 type QuotaDb = QuotaBinding & { DB: D1Database };
 
+const SINGLE_WINDOW_PREFIXES: ReadonlySet<string> = new Set([
+  "events:",
+  "reactions:",
+  "threads:",
+  "replies:",
+  "requests:",
+  "links:",
+  "register:",
+  "mutations:",
+  "posts:",
+  "upload_bytes:",
+  "neurons:",
+  "appeals:",
+]);
+
 export class Quota extends DurableObject<Env> {
   async consumeBudget(purpose: string, amount: number, limit: number, seconds: number): Promise<boolean> {
     const slot = Math.floor(Date.now() / (seconds * 1000));
@@ -50,12 +65,34 @@ export class Quota extends DurableObject<Env> {
     const now = Date.now();
     return this.ctx.storage.transaction(async (txn) => {
       const keep = new Set(charges.map((charge) => charge.key));
-      for (const prefix of ["events:", "reactions:"]) {
+      const singleSweep = new Set<string>();
+      let activeEmailMonth: string | null = null;
+      for (const charge of charges) {
+        const colon = charge.key.indexOf(":");
+        if (colon === -1) continue;
+        const prefix = charge.key.slice(0, colon + 1);
+        if (SINGLE_WINDOW_PREFIXES.has(prefix)) singleSweep.add(prefix);
+        else if (prefix === "emails:" && charge.key.length >= 14) activeEmailMonth = charge.key.slice(0, 14);
+      }
+      for (const prefix of singleSweep) {
         let startAfter: string | undefined;
         for (;;) {
           const page = await txn.list<number>({ prefix, startAfter, limit: 128 });
           for (const key of page.keys()) {
             if (!keep.has(key)) await txn.delete(key);
+          }
+          if (page.size < 128) break;
+          const last = [...page.keys()].at(-1);
+          if (last === undefined) break;
+          startAfter = last;
+        }
+      }
+      if (activeEmailMonth !== null) {
+        let startAfter: string | undefined;
+        for (;;) {
+          const page = await txn.list<number>({ prefix: "emails:", startAfter, limit: 128 });
+          for (const key of page.keys()) {
+            if (!key.startsWith(activeEmailMonth) && !keep.has(key)) await txn.delete(key);
           }
           if (page.size < 128) break;
           const last = [...page.keys()].at(-1);

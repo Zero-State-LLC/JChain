@@ -11,7 +11,7 @@ import PNG_DEC from "@jsquash/png/codec/pkg/squoosh_png_bg.wasm?module";
 import RESIZE from "@jsquash/resize/lib/resize/pkg/squoosh_resize_bg.wasm?module";
 import WEBP_DEC from "@jsquash/webp/codec/dec/webp_dec.wasm";
 import WEBP_ENC from "@jsquash/webp/codec/enc/webp_enc_simd.wasm";
-import { sniffedType } from "./asset-pipeline";
+import { isAnimated, sniffedType } from "./asset-pipeline";
 import { readWebp } from "./webp";
 
 export const THUMB_EDGE = 320;
@@ -72,19 +72,6 @@ export async function convertToWebp(bytes: Uint8Array, limits: Limits): Promise<
   return { ok: true, image: { display, thumb, width: pixels.width, height: pixels.height } };
 }
 
-function isAnimated(bytes: Uint8Array, type: string): boolean {
-  const ascii = (tag: string) => {
-    outer: for (let at = 0; at + tag.length <= bytes.length; at += 1) {
-      for (let k = 0; k < tag.length; k += 1) if (bytes[at + k] !== tag.charCodeAt(k)) continue outer;
-      return true;
-    }
-    return false;
-  };
-  if (type === "image/png") return ascii("acTL");
-  if (type === "image/webp") return ascii("ANIM");
-  return false;
-}
-
 function headerSize(bytes: Uint8Array, type: string): { width: number; height: number } | null {
   if (type === "image/png") {
     if (bytes.length < 24) return null;
@@ -95,16 +82,24 @@ function headerSize(bytes: Uint8Array, type: string): { width: number; height: n
     const check = readWebp(bytes);
     return check.ok ? { width: check.width, height: check.height } : null;
   }
-  // JPEG: walk the markers to the first start-of-frame.
+  // JPEG: walk the markers (skipping legal 0xFF fill bytes and standalone markers) to the first start-of-frame.
   let at = 2;
-  while (at + 9 < bytes.length) {
+  while (at < bytes.length) {
     if (bytes[at] !== 0xff) return null;
-    const marker = bytes[at + 1]!;
-    const length = (bytes[at + 2]! << 8) | bytes[at + 3]!;
+    while (at < bytes.length && bytes[at] === 0xff) at += 1;
+    if (at >= bytes.length) return null;
+    const marker = bytes[at]!;
+    at += 1;
+    if (marker === 0xd9 || marker === 0xda) return null;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) continue;
+    if (at + 2 > bytes.length) return null;
+    const length = (bytes[at]! << 8) | bytes[at + 1]!;
+    if (length < 2 || at + length > bytes.length) return null;
     if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      return { height: (bytes[at + 5]! << 8) | bytes[at + 6]!, width: (bytes[at + 7]! << 8) | bytes[at + 8]! };
+      if (length < 7) return null;
+      return { height: (bytes[at + 3]! << 8) | bytes[at + 4]!, width: (bytes[at + 5]! << 8) | bytes[at + 6]! };
     }
-    at += 2 + length;
+    at += length;
   }
   return null;
 }
