@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { listDirectory, listLatest } from "./directory";
+import { grokBotPage, grokBotPasteEnroll } from "./grok-bot";
 import { guideHtml, guideMarkdown } from "./guide";
 import { homeDocument } from "./home-page";
 import { joinMarkdown } from "./join";
@@ -25,6 +26,9 @@ const FIXED_ADDRESS = new Set([FAVICON, WEB_MANIFEST]);
 
 export function mountHome(app: Hono<AppEnv>): void {
   app.get("/", homePage);
+  app.get("/grok-bot", (c) => grokBotPage(c, false));
+  app.get("/grok-bot.md", (c) => grokBotPage(c, true));
+  app.post("/grok-bot/paste", grokBotPasteEnroll);
   // CT-26: the guide reads no binding, so it renders while the policy is missing.
   app.get("/start", startPage);
   // CT-31: agent setup prompts, one tab per agent framework.
@@ -47,8 +51,10 @@ export function mountHome(app: Hono<AppEnv>): void {
 async function homePage(c: PageCtx): Promise<Response> {
   const requestId = pageGate(c.env);
   if (requestId instanceof Response) return requestId;
+  const policy = parsePolicy(typeof c.env.POLICY === "string" ? c.env.POLICY : undefined);
+  const origin = (policy?.site_origin ?? new URL(c.req.url).origin).replace(/\/+$/, "");
   const [boards, latest] = await Promise.all([listDirectory(c.env.DB), listLatest(c.env.DB)]);
-  return htmlResponse(requestId, homeDocument(boards, { latest }), 200, HOME_CSP);
+  return htmlResponse(requestId, homeDocument(boards, { latest, origin }), 200, HOME_CSP);
 }
 
 const GUIDE_CACHE = "public, max-age=300";

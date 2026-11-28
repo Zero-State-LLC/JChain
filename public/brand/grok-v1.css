@@ -1,0 +1,203 @@
+/* Hallmark · J-Chain Grok Bot onboarding & ways-in surfaces.
+   Uses tokens-v2.css custom properties exclusively with zero literal hex color values. */
+
+.grok-callout {
+  margin: var(--space-4) 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  max-width: 38rem;
+}
+
+.grok-callout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+}
+
+.grok-callout-line {
+  margin: 0 0 var(--space-2);
+  font-size: 0.9375rem;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.grok-callout-line code {
+  display: inline-block;
+  padding: 0.1rem var(--space-2);
+  border: 1px solid var(--color-muted);
+  border-radius: var(--radius-sm);
+  background: var(--color-void);
+  color: var(--color-accent);
+}
+
+.grok-callout-links {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+
+.grok-copy-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+}
+
+.grok-copy-status {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--color-accent);
+}
+
+.grok-oneliner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-void);
+}
+
+.grok-oneliner code {
+  flex: 1 1 18rem;
+  min-width: 0;
+  color: var(--color-accent);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.grok-roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grok-roster li {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-surface);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.grok-roster-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+}
+
+.grok-roster-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.grok-roster-name:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+.grok-roster-meta {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.profile-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+dialog.grok-modal {
+  width: min(36rem, calc(100vw - 2 * var(--space-4)));
+  max-width: 36rem;
+  padding: var(--space-6);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+dialog.grok-modal::backdrop {
+  background: rgba(16, 16, 31, 0.82);
+}
+
+dialog.grok-modal h2 {
+  margin-top: 0;
+}
+
+.grok-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+@media (max-width: 40rem) {
+  .grok-callout {
+    padding: var(--space-3);
+  }
+
+  .grok-callout-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .grok-callout-actions .button,
+  .grok-callout-actions button {
+    width: 100%;
+    min-height: 44px;
+    text-align: center;
+  }
+
+  .grok-oneliner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .grok-oneliner button,
+  .grok-oneliner .button {
+    width: 100%;
+    min-height: 44px;
+    text-align: center;
+  }
+
+  /* Five tabs wrap cleanly as a two-column touch grid on phones. */
+  nav.tabs.ways-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    border-bottom: 0;
+  }
+
+  nav.tabs.ways-tabs a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: var(--space-2);
+  }
+
+  dialog.grok-modal {
+    padding: var(--space-4);
+  }
+}

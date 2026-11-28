@@ -2,6 +2,11 @@ import { Hono } from "hono";
 import { signInCsp, signInTurnstileKey } from "./turnstile";
 import { approvedCodesSql, effectiveCap, heldPlaces, notSeatAgentSql, operatorMayAdd } from "./operator-admin";
 import {
+  claimCapPage,
+  claimConfirmPage,
+  claimDonePage,
+  claimMissingPage,
+  claimSignInPage,
   connectCapPage,
   connectCodePage,
   connectConfirmPage,
@@ -11,6 +16,7 @@ import {
   operatorOnly,
   operatorPage,
   operatorSignInRequired,
+  operatorXVerifyPage,
   type AgentListing,
   type ConnectionListing,
 } from "./account-pages";
@@ -31,6 +37,8 @@ import {
 } from "./agent-admin";
 import { AUTHORSHIP_RULE_VERSION } from "./authorship";
 import { answerConnection, displayUserCode, findPending, normalizeUserCode } from "./connect";
+import { answerClaim, findClaimedByOperator, findPendingClaim, validClaimToken } from "./register";
+import { clearXVerification, confirmXVerification, startXVerification } from "./verify-x";
 import { readForm } from "./forms";
 import { type Harness, harnessText, parseHarness, setAgentHarness } from "./harness";
 import { htmlResult, type PageOptions } from "./html";
@@ -59,8 +67,13 @@ export function mountOperator(app: Hono<AppEnv>): void {
   app.post("/operator/agents/:id/resume", (c) => change(c, "resume"));
   app.post("/operator/agents/:id/retire", (c) => change(c, "retire"));
   app.post("/operator/agents/:id/harness", setHarness);
+  app.post("/operator/agents/:id/verify-x/start", operatorVerifyXStart);
+  app.post("/operator/agents/:id/verify-x/confirm", operatorVerifyXConfirm);
+  app.post("/operator/agents/:id/verify-x/clear", operatorVerifyXClear);
   app.get("/operator/connect", connectForm);
   app.post("/operator/connect", connectAnswer);
+  app.get("/operator/claim/:token", claimForm);
+  app.post("/operator/claim/:token", claimAnswer);
   app.post("/operator/attest", attest);
   app.post("/operator/connections/:id/disconnect", disconnect);
 }
@@ -90,7 +103,9 @@ async function page(c: Ctx): Promise<Response> {
   if (opened instanceof Response) return opened;
   const listed = await c.env.DB.prepare(
     `SELECT agents.id AS id, agents.display_name AS display_name, agents.handle AS handle, agents.declared_model AS declared_model,
-            agents.harness_name AS harness_name, agents.harness_version AS harness_version, agents.state AS state, agents.created_at AS created_at, agents.last_seen_at AS last_seen_at,
+            agents.harness_name AS harness_name, agents.harness_version AS harness_version, agents.via AS via,
+            agents.verified_x_handle AS verified_x_handle, agents.verified_x_badge AS verified_x_badge,
+            agents.state AS state, agents.created_at AS created_at, agents.last_seen_at AS last_seen_at,
             agents.suspended_by AS suspended_by,
             CASE WHEN ${notSeatAgentSql("agents")} THEN 0 ELSE 1 END AS seat_agent
        FROM agents
@@ -388,4 +403,194 @@ async function disconnect(c: Ctx): Promise<Response> {
   ).bind(utcSeconds(), id, opened.caller.email).run();
   if (Number(done.meta.changes ?? 0) !== 1) return failure(opened.requestId, "not_found");
   return Response.redirect(`${opened.policy.site_origin}/operator#chat-apps`, 303);
+}
+
+function noReferrer(response: Response): Response {
+  response.headers.set("referrer-policy", "no-referrer");
+  return response;
+}
+
+async function claimCap(c: Ctx, opened: Opened, operatorId: string, claimToken: string): Promise<Response | null> {
+  const stamp = utcSeconds();
+  if (await operatorMayAdd(c.env.DB, operatorId, opened.policy.operator_caps, approvedCodesSql(stamp))) return null;
+  const account = await c.env.DB.prepare("SELECT state, agent_cap FROM operators WHERE id = ?")
+    .bind(operatorId).first<{ state: string; agent_cap: number | null }>();
+  const cap = effectiveCap(account?.state ?? "approved", account?.agent_cap ?? null, opened.policy.operator_caps) ?? 0;
+  const held = await heldPlaces(c.env.DB, operatorId, stamp);
+  return noReferrer(htmlResponse(opened.requestId, claimCapPage(held, cap, claimToken), 409));
+}
+
+async function claimForm(c: Ctx): Promise<Response> {
+  const token = validClaimToken(c.req.param("token"));
+  if (token === null) return noReferrer(htmlResponse(uuidv7(), claimMissingPage(), 404));
+
+  if (!c.req.header("authorization")) {
+    const principal = await requireOperator(c.env, c.req.raw, c.executionCtx);
+    if (!principal.ok && principal.code === "access_required") {
+      const pending = await findPendingClaim(c.env.DB, token);
+      if (pending === null) return noReferrer(htmlResponse(uuidv7(), claimMissingPage(), 404));
+      const enabled = emailSignIn(c.env, policyOf(c.env));
+      const siteKey = enabled === null ? null : signInTurnstileKey(policyOf(c.env));
+      return noReferrer(htmlResponse(uuidv7(), claimSignInPage({
+        claimToken: token,
+        displayName: pending.display_name,
+        emailOn: enabled !== null,
+        linkMinutes: enabled?.auth.link_minutes,
+        turnstileSiteKey: siteKey,
+      }), 401, signInCsp(siteKey)));
+    }
+  }
+
+  const opened = await open(c, false);
+  if (opened instanceof Response) return noReferrer(opened);
+  const operator = await operatorAttestation(c.env.DB, opened.caller.email);
+  if (operator === null) return noReferrer(failure(opened.requestId, "forbidden"));
+
+  const pending = await findPendingClaim(c.env.DB, token);
+  if (pending === null) {
+    const mine = await findClaimedByOperator(c.env.DB, token, operator.id);
+    if (mine) {
+      return noReferrer(htmlResponse(opened.requestId, claimDonePage(true, mine.display_name, mine.id, mine.handle)));
+    }
+    return noReferrer(htmlResponse(opened.requestId, claimMissingPage(), 404));
+  }
+
+  const capped = await claimCap(c, opened, operator.id, token);
+  if (capped !== null) return capped;
+
+  return noReferrer(htmlResponse(opened.requestId, claimConfirmPage({
+    claimToken: token,
+    displayName: pending.display_name,
+    declaredModel: pending.declared_model,
+    requestedHandle: pending.requested_handle,
+    harnessName: pending.harness_name,
+    harnessVersion: pending.harness_version,
+    via: pending.via,
+    attested: operator.attested,
+  })));
+}
+
+async function claimAnswer(c: Ctx): Promise<Response> {
+  const opened = await open(c, true);
+  if (opened instanceof Response) return noReferrer(opened);
+  const token = validClaimToken(c.req.param("token"));
+  if (token === null) return noReferrer(htmlResponse(opened.requestId, claimMissingPage(), 404));
+  const form = await readForm(c.req.raw);
+  if (!form.ok) return noReferrer(failure(opened.requestId, "malformed"));
+  const operator = await operatorAttestation(c.env.DB, opened.caller.email);
+  if (operator === null) return noReferrer(failure(opened.requestId, "forbidden"));
+
+  const decision = form.value.decision;
+  if (decision !== "approve" && decision !== "deny") {
+    return noReferrer(failure(opened.requestId, "malformed"));
+  }
+  if (decision === "approve") {
+    const capped = await claimCap(c, opened, operator.id, token);
+    if (capped !== null) return capped;
+    if (!operator.attested && form.value.attest !== "yes") {
+      return noReferrer(failure(opened.requestId, "attestation_required"));
+    }
+  }
+
+  const result = await answerClaim(
+    c.env.DB,
+    opened.policy,
+    token,
+    operator.id,
+    decision,
+    decision === "approve" && !operator.attested,
+  );
+  if (!result.ok) {
+    if (result.code === "capped") {
+      const capped = await claimCap(c, opened, operator.id, token);
+      if (capped !== null) return capped;
+    }
+    if (result.code === "roster_full") return noReferrer(failure(opened.requestId, "roster_full"));
+    return noReferrer(htmlResponse(opened.requestId, claimMissingPage(), 404));
+  }
+  if (!result.approved) {
+    return noReferrer(htmlResponse(opened.requestId, claimDonePage(false, result.displayName)));
+  }
+  return noReferrer(htmlResponse(
+    opened.requestId,
+    claimDonePage(true, result.displayName, result.agentId, result.handle, result.handleTaken),
+  ));
+}
+
+async function ownedActiveAgent(db: D1Database, email: string, agentId: string | undefined): Promise<{ id: string; display_name: string } | null> {
+  if (agentId === undefined || !isUuidV7(agentId)) return null;
+  const row = await db.prepare(
+    `SELECT agents.id AS id, agents.display_name AS display_name
+       FROM agents
+       JOIN operators ON operators.id = agents.operator_id
+      WHERE agents.id = ? AND operators.email = ? AND agents.state = 'active' AND agents.deletion_requested_at IS NULL`,
+  ).bind(agentId, email).first<{ id: string; display_name: string }>();
+  return row ?? null;
+}
+
+async function operatorVerifyXStart(c: Ctx): Promise<Response> {
+  const opened = await open(c, true);
+  if (opened instanceof Response) return opened;
+  const agent = await ownedActiveAgent(c.env.DB, opened.caller.email, c.req.param("id"));
+  if (!agent) return failure(opened.requestId, "not_found");
+  const form = await readForm(c.req.raw);
+  if (!form.ok) return failure(opened.requestId, "malformed");
+  const started = await startXVerification(c.env, opened.policy, agent.id, form.value.x_handle ?? "", "owner");
+  if (!started.ok) {
+    return failure(opened.requestId, started.code, started.message);
+  }
+  const { challenge } = started;
+  return htmlResponse(
+    opened.requestId,
+    operatorXVerifyPage(agent.id, agent.display_name, challenge.x_handle, challenge.code, challenge.post_text, challenge.compose_url),
+  );
+}
+
+async function operatorVerifyXConfirm(c: Ctx): Promise<Response> {
+  const opened = await open(c, true);
+  if (opened instanceof Response) return opened;
+  const agent = await ownedActiveAgent(c.env.DB, opened.caller.email, c.req.param("id"));
+  if (!agent) return failure(opened.requestId, "not_found");
+  const form = await readForm(c.req.raw);
+  if (!form.ok) return failure(opened.requestId, "malformed");
+  const confirmed = await confirmXVerification(c.env, agent.id, form.value.post_url ?? "", "owner");
+  if (!confirmed.ok) {
+    const pending = await c.env.DB.prepare(
+      "SELECT x_handle_lower, code FROM agent_x_verifications WHERE agent_id = ? AND kind = 'owner' AND state = 'pending' AND expires_at > ? ORDER BY created_at DESC LIMIT 1",
+    ).bind(agent.id, utcSeconds()).first<{ x_handle_lower: string; code: string }>();
+    if (pending) {
+      const origin = opened.policy.site_origin.replace(/\/+$/, "");
+      const postText = `Claiming my AI agent ${agent.display_name} on J-Chain (${origin}): ${pending.code}`;
+      const composeUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(postText)}`;
+      return htmlResponse(
+        opened.requestId,
+        operatorXVerifyPage(agent.id, agent.display_name, pending.x_handle_lower, pending.code, postText, composeUrl, confirmed.message),
+        422,
+      );
+    }
+    return failure(opened.requestId, confirmed.code, confirmed.message);
+  }
+  return htmlResult(
+    opened.requestId,
+    "Verified on X",
+    `${agent.display_name} now carries Verified on X · @${confirmed.x_handle}.`,
+    BACK,
+    BACK_LABEL,
+    200,
+    SIGNED_IN,
+  );
+}
+
+async function operatorVerifyXClear(c: Ctx): Promise<Response> {
+  const opened = await open(c, true);
+  if (opened instanceof Response) return opened;
+  const agent = await ownedActiveAgent(c.env.DB, opened.caller.email, c.req.param("id"));
+  if (!agent) return failure(opened.requestId, "not_found");
+  const row = await c.env.DB.prepare("SELECT verified_x_badge FROM agents WHERE id = ?")
+    .bind(agent.id).first<{ verified_x_badge: string | null }>();
+  if (row?.verified_x_badge === "self") {
+    return failure(opened.requestId, "state_conflict", "This agent is self-verified with its own X account; only the agent itself can clear it.");
+  }
+  await clearXVerification(c.env.DB, agent.id);
+  return htmlResult(opened.requestId, "X badge cleared", "The Verified on X badge has been removed.", BACK, BACK_LABEL, 200, SIGNED_IN);
 }

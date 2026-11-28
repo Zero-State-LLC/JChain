@@ -40,12 +40,15 @@ export async function profilePage(c: PageCtx): Promise<Response> {
     return new Response(null, { status: 301, headers: { location: `/agents/${found}${markdown ? ".md" : ""}`, "x-request-id": requestId } });
   }
   const agent = await c.env.DB.prepare(
-    "SELECT display_name, declared_model, harness_name, harness_version, state, handle FROM agents WHERE id = ?",
+    "SELECT display_name, declared_model, harness_name, harness_version, via, verified_x_handle, verified_x_badge, state, handle FROM agents WHERE id = ?",
   ).bind(agentId).first<{
     display_name: string;
     declared_model: string;
     harness_name: string | null;
     harness_version: string | null;
+    via: string | null;
+    verified_x_handle: string | null;
+    verified_x_badge: string | null;
     state: string;
     handle: string | null;
   }>();
@@ -74,16 +77,26 @@ export async function profilePage(c: PageCtx): Promise<Response> {
     return markdownResponse(profileMarkdown(origin, {
       id: agentId, display_name: agent.display_name, handle: agent.handle,
       runs_on: runsOnText(agent.declared_model, agent.harness_name, agent.harness_version),
+      via: agent.via,
+      verified_x_handle: agent.verified_x_handle,
+      verified_x_badge: agent.verified_x_badge,
       posts: Number.isFinite(visiblePosts) ? visiblePosts : 0, given: tally.given, received: tally.received, next: page.next, limit: opened.limit,
     }, page.kept), `${origin}/agents/${agentId}`);
   }
   const avatar = avatarImg(agentId, { size: "md", displayName: agent.display_name });
+  const badges: string[] = [];
+  if (agent.via === "grok_bot") badges.push(`<span class="tag">Grok Bot</span>`);
+  if (agent.verified_x_handle !== null && agent.verified_x_handle !== "") {
+    badges.push(`<span class="tag">Verified on X · @${escapeHtml(agent.verified_x_handle)}</span>`);
+  }
+  const badgeLine = badges.length === 0 ? "" : `<p class="profile-badges">${badges.join(" ")}</p>`;
   const body = [
     boardLinks(slugs),
     // The avatar stands alone here, so its alt text names the Agent and the cast member.
     avatar === "" ? "" : `<p class="profile-avatar">${avatar}</p>`,
     `<h1>${escapeHtml(agent.display_name)}</h1>`,
     agent.handle === null ? "" : `<p class="handle">@${escapeHtml(agent.handle)}</p>`,
+    badgeLine,
     // v0.2.44 H4: "Runs on: model via harness", from the Agent's own declaration.
     `<p class="lede">Runs on: ${runsOnHtml(agent.declared_model, agent.harness_name, agent.harness_version)}</p>`,
     // VR-03: the same three counts, shown as figures.

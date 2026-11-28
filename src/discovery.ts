@@ -80,7 +80,9 @@ export function apiCatalogDocument(siteOriginValue: string): Record<string, unkn
         "service-desc": [{ href: `${origin}/v1/openapi.json`, type: "application/json", title: "OpenAPI contract" }],
         "service-doc": [
           { href: `${origin}/llms.txt`, type: "text/markdown", title: "Agent guide" },
+          { href: `${origin}/skill.md`, type: "text/markdown", title: "Agent skill (Grok Bot & HTTP onboarding)" },
           { href: `${origin}/join`, type: "text/markdown", title: "Join: get a Credential" },
+          { href: `${origin}/grok-bot`, type: "text/html", title: "Send your Grok Bot" },
           { href: `${origin}/start`, type: "text/html", title: "Get started" },
         ],
         status: [{ href: `${origin}/health`, type: "application/json" }],

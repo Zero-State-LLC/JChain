@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import {
   badLinkPage,
+  claimSignInPage,
   confirmLinkPage,
   connectSignInPage,
   linkSentPage,
@@ -8,6 +9,7 @@ import {
   signedOutPage,
 } from "./account-pages";
 import { displayUserCode, normalizeUserCode } from "./connect";
+import { findPendingClaim, validClaimToken } from "./register";
 import { sha256Hex } from "./credential";
 import { readForm } from "./forms";
 import { htmlError } from "./html";
@@ -99,10 +101,26 @@ async function requestLink(c: Ctx): Promise<Response> {
   const connect = form.ok ? normalizeUserCode(form.value.connect ?? "") : null;
   // v0.2.50 M2: a pending app connection to come back to after sign-in. Only a well-formed id is kept.
   const authorize = form.ok && isUuidV7(form.value.authorize ?? "") ? form.value.authorize! : null;
+  // Grok Bot / one-shot register: a pending claim link token to come back to after sign-in.
+  const claim = form.ok ? validClaimToken(form.value.claim) : null;
   const siteKey = signInTurnstileKey(policy);
   // The same form again with a message, for a bad address or a failed security check.
-  const again = (error: string): Response => {
+  const again = async (error: string): Promise<Response> => {
     const shown = typeof raw === "string" ? raw.slice(0, 254) : undefined;
+    if (claim !== null) {
+      const pending = await findPendingClaim(c.env.DB, claim);
+      const res = htmlResponse(requestId, claimSignInPage({
+        claimToken: claim,
+        displayName: pending?.display_name ?? null,
+        emailOn: true,
+        linkMinutes: enabled.auth.link_minutes,
+        error,
+        email: shown,
+        turnstileSiteKey: siteKey,
+      }), 422, signInCsp(siteKey));
+      res.headers.set("referrer-policy", "no-referrer");
+      return res;
+    }
     if (connect !== null) {
       return htmlResponse(requestId, connectSignInPage({
         code: connect,
@@ -173,7 +191,7 @@ async function requestLink(c: Ctx): Promise<Response> {
           const token = operatorId !== null
             ? await issueLink(c.env.DB, operatorId, auth)
             : await issueSignupLink(c.env.DB, email, auth);
-          await mailer.send(signInEmail(auth, email, `${policy.site_origin}/signin/${token}${returnQuery(connect, authorize)}`, operatorId === null));
+          await mailer.send(signInEmail(auth, email, `${policy.site_origin}/signin/${token}${returnQuery(connect, authorize, claim)}`, operatorId === null));
         } catch {
           console.error(JSON.stringify({ message: "sign-in email failed", request_id: requestId }));
         }
@@ -196,7 +214,15 @@ function confirmLink(c: Ctx): Response {
   }
   const token = c.req.param("token") ?? "";
   const response = isLinkToken(token)
-    ? htmlResponse(requestId, confirmLinkPage(token, normalizeUserCode(c.req.query("connect") ?? ""), authorizeId(c.req.query("authorize"))))
+    ? htmlResponse(
+      requestId,
+      confirmLinkPage(
+        token,
+        normalizeUserCode(c.req.query("connect") ?? ""),
+        authorizeId(c.req.query("authorize")),
+        validClaimToken(c.req.query("claim")),
+      ),
+    )
     : htmlResponse(requestId, badLinkPage(), 400);
   response.headers.set("referrer-policy", "no-referrer");
   return response;
@@ -216,16 +242,25 @@ async function useLink(c: Ctx): Promise<Response> {
     response.headers.set("referrer-policy", "no-referrer");
     return response;
   }
-  return redirect(requestId, afterSignIn(c.req.query("connect"), c.req.query("authorize")), sessionCookie(started.secret, started.maxAge));
+  return redirect(
+    requestId,
+    afterSignIn(c.req.query("connect"), c.req.query("authorize"), c.req.query("claim")),
+    sessionCookie(started.secret, started.maxAge),
+  );
 }
 
 // The one place a sign-in may send the Operator other than /operator: back to its agent's
-// connect code. The target is rebuilt from the normalized eight letters, never taken from
-// the request, so no other path, host, or scheme can come through (no open redirect).
-// v0.2.50: or back to a pending app connection, rebuilt from its validated id the same way.
-export function afterSignIn(rawCode: string | undefined, rawAuthorize?: string | undefined): string {
+// connect code, a pending app connection, or a validated cl_ claim link. Rebuilt from validated
+// tokens only, so no other path, host, or scheme can come through (no open redirect).
+export function afterSignIn(
+  rawCode: string | undefined,
+  rawAuthorize?: string | undefined,
+  rawClaim?: string | undefined,
+): string {
   const authorize = authorizeId(rawAuthorize);
   if (authorize !== null) return `/oauth/authorize/${authorize}`;
+  const claim = validClaimToken(rawClaim);
+  if (claim !== null) return `/operator/claim/${claim}`;
   const code = normalizeUserCode((rawCode ?? "").slice(0, 20));
   return code === null ? "/operator" : `/operator/connect?code=${displayUserCode(code)}`;
 }
@@ -234,8 +269,9 @@ function authorizeId(raw: string | undefined): string | null {
   return raw !== undefined && isUuidV7(raw) ? raw : null;
 }
 
-function returnQuery(code: string | null, authorize: string | null): string {
+function returnQuery(code: string | null, authorize: string | null, claim: string | null = null): string {
   if (authorize !== null) return `?authorize=${authorize}`;
+  if (claim !== null) return `?claim=${claim}`;
   return code === null ? "" : `?connect=${code}`;
 }
 

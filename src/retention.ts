@@ -4,6 +4,8 @@ import { continueDeletions } from "./deletion";
 import { utcSeconds } from "./ids";
 import { parsePolicy, type Policy } from "./policy";
 import { purgeConnections } from "./connect";
+import { purgeRegistrations } from "./register";
+import { purgeXVerifications } from "./verify-x";
 import { alertModerators } from "./moderator-alert";
 import { mailerOf, purgeEndedSignIns } from "./session";
 import { tombstoneStatements, UNSCRUBBED } from "./tombstone";
@@ -284,8 +286,9 @@ function alertFor(
 }
 
 async function purgeSignIns(db: D1Database, policy: Policy, now: number, enabled: boolean): Promise<number> {
+  let total = 0;
   try {
-    return (await purgeEndedSignIns(db, policy, now, enabled)) + (await purgeConnections(db, now));
+    total += (await purgeEndedSignIns(db, policy, now, enabled)) + (await purgeConnections(db, now));
   } catch (error) {
     if (error instanceof Error && /no such table/i.test(error.message)) {
       console.log(JSON.stringify({ message: "retention sign-in step skipped", reason: "tables missing" }));
@@ -293,6 +296,12 @@ async function purgeSignIns(db: D1Database, policy: Policy, now: number, enabled
     }
     throw error;
   }
+  try {
+    total += (await purgeRegistrations(db, now)) + (await purgeXVerifications(db, now));
+  } catch (error) {
+    if (!(error instanceof Error && /no such table/i.test(error.message))) throw error;
+  }
+  return total;
 }
 
 async function purgeExpiredIdempotency(db: D1Database, now: number): Promise<number> {

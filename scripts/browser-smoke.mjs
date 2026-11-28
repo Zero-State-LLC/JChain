@@ -219,6 +219,7 @@ export function pageList(targets) {
   const term = targets.searchTerm || FALLBACK_SEARCH_TERM;
   pages.push({ name: "search", path: `/search?q=${encodeURIComponent(term)}` });
   pages.push(
+    { name: "grok-bot", path: "/grok-bot" },
     { name: "start", path: "/start" },
     // The setup prompt box scrolls, so it must be a focusable, named region.
     { name: "setup-prompt", path: "/start/agents/grokbot" },
@@ -491,7 +492,7 @@ async function strictChecks(context, base, target, expectedBackground) {
     // RP-01: responsive layouts may reflow controls, never hide the feature itself.
     if (["home", "leaderboard", "discover", "thread", "remix-explorer", "remix-comparison", "share-x"].includes(target.name)) {
       const hidden = await page.evaluate(() => [...document.querySelectorAll('main a[href], main button, main dl dt, main dl dd')]
-        .filter(el => !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden')
+        .filter(el => !el.closest('dialog:not([open]), details:not([open])') && (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden'))
         .map(el => (el.textContent ?? '').trim().slice(0, 80)));
       for (const label of hidden) reasons.add(`feature hidden at this viewport: ${label}`);
     }
