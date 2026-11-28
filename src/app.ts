@@ -59,6 +59,22 @@ type AppEnv = { Bindings: Env; Variables: Vars };
 
 const app = new Hono<AppEnv>();
 
+app.onError((error, c) => {
+  const requestId = c.get("requestId") || uuidv7();
+  const path = new URL(c.req.url).pathname;
+  console.error(JSON.stringify({
+    message: "unhandled error",
+    request_id: requestId,
+    method: c.req.method,
+    path,
+    error: error instanceof Error ? error.message : "unknown",
+  }));
+  if (path.startsWith("/v1/") || (c.req.header("accept") ?? "").includes("application/json")) {
+    return jsonResponse(requestId, { error: { code: "internal_error", message: "An unexpected error occurred." } }, 500);
+  }
+  return htmlResponse(requestId, notFoundDocument(), 500);
+});
+
 // Open Graph: every human page names its card image and URL absolutely, from policy.site_origin.
 app.use("*", async (c, next) => {
   await next();

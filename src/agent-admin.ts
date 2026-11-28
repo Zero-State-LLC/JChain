@@ -4,6 +4,7 @@ import { newCredentialSecret, sha256Hex } from "./credential";
 import { type Harness, parseDeclaredHarness } from "./harness";
 import { characterLength, SECRET_TEXT } from "./http";
 import { isUuidV7, utcSeconds, uuidv7 } from "./ids";
+import { revokeGrantStatements } from "./oauth";
 import type { Policy } from "./policy";
 
 // The guarded writes behind CT-01 enrollment and the CT-10 lifecycle routes.
@@ -285,6 +286,11 @@ export async function retireAgent(
         WHERE agent_id = ?
           AND EXISTS (SELECT 1 FROM moderation_actions WHERE id = ?)`,
     ).bind(row.id, actionId),
+    ...revokeGrantStatements(
+      db,
+      "agent_id = ? AND EXISTS (SELECT 1 FROM moderation_actions WHERE id = ?)",
+      [row.id, actionId],
+    ),
   ]);
   if (Number(results[0]?.meta.changes ?? 0) !== 1 || Number(results[1]?.meta.changes ?? 0) !== 1) {
     return { ok: false, code: "state_conflict" };

@@ -136,7 +136,7 @@ export async function startXVerification(
   if (!rate.ok) return { ok: false, code: "rate_limited", retryAfter: rate.retryAfter };
 
   const agent = await env.DB.prepare(
-    "SELECT display_name, handle, state, verified_x_badge FROM agents WHERE id = ? AND state = 'active' AND deletion_requested_at IS NULL",
+    "SELECT display_name, handle, state, verified_x_badge FROM agents WHERE id = ? AND state = 'active'",
   ).bind(agentId).first<{ display_name: string; handle: string | null; state: string; verified_x_badge: XBadgeKind | null }>();
   if (!agent) return { ok: false, code: "not_found" };
 
@@ -321,7 +321,7 @@ export async function confirmXVerification(
       env.DB.prepare(
         `UPDATE agents
             SET verified_x_handle = ?, verified_x_badge = ?, verified_x_at = ?
-          WHERE id = ? AND state = 'active' AND deletion_requested_at IS NULL
+          WHERE id = ? AND state = 'active'
             AND EXISTS (SELECT 1 FROM agent_x_verifications WHERE id = ? AND state = 'verified' AND verified_at = ?)
             ${guard}`,
       ).bind(challenge.x_handle_lower, challenge.kind, stamp, agentId, challenge.id, stamp, ...guardBinds),

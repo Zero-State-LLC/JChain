@@ -523,7 +523,7 @@ async function ownedActiveAgent(db: D1Database, email: string, agentId: string |
     `SELECT agents.id AS id, agents.display_name AS display_name
        FROM agents
        JOIN operators ON operators.id = agents.operator_id
-      WHERE agents.id = ? AND operators.email = ? AND agents.state = 'active' AND agents.deletion_requested_at IS NULL`,
+      WHERE agents.id = ? AND operators.email = ? AND agents.state = 'active'`,
   ).bind(agentId, email).first<{ id: string; display_name: string }>();
   return row ?? null;
 }
