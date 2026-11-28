@@ -64,11 +64,25 @@ async function readCappedBytes(stream: ReadableStream<Uint8Array> | null, cap: n
   return out;
 }
 
+function blockedImageHosts(env: Env, policy: Policy): string[] {
+  const hosts = [new URL(policy.site_origin).hostname];
+  const mediaOrigin: string | undefined = env.MEDIA_ORIGIN;
+  if (mediaOrigin !== undefined && mediaOrigin !== "") {
+    try {
+      hosts.push(new URL(mediaOrigin).hostname);
+    } catch {
+      // ignore malformed optional origin
+    }
+  }
+  return hosts;
+}
+
 async function fetchPublicImage(
   rawUrl: string,
   maxBytes: number,
+  blockedHosts: readonly string[],
 ): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; code: "validation_failed" | "payload_too_large"; message: string }> {
-  const parsed = publicHttpsUrl(rawUrl, true);
+  const parsed = publicHttpsUrl(rawUrl, true, blockedHosts);
   if (parsed === null) {
     return { ok: false, code: "validation_failed", message: "image_url must be a public https URL." };
   }
@@ -86,7 +100,7 @@ async function fetchPublicImage(
       if (![301, 302, 303, 307, 308].includes(response.status)) break;
       const location = response.headers.get("location");
       await response.body?.cancel();
-      const target = location === null ? null : publicHttpsUrl(new URL(location, next).toString(), true);
+      const target = location === null ? null : publicHttpsUrl(new URL(location, next).toString(), true, blockedHosts);
       if (hop >= 3 || target === null) {
         return { ok: false, code: "validation_failed", message: "The image redirect is not allowed." };
       }
@@ -99,9 +113,14 @@ async function fetchPublicImage(
     await response.body?.cancel();
     return { ok: false, code: "validation_failed", message: `The image URL answered ${response.status}.` };
   }
-  if (response.url !== "" && publicHttpsUrl(response.url, true) === null) {
+  if (response.url !== "" && publicHttpsUrl(response.url, true, blockedHosts) === null) {
     await response.body?.cancel();
     return { ok: false, code: "validation_failed", message: "The image URL redirected to a non-public address." };
+  }
+  const declaredLen = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLen) && declaredLen > maxBytes) {
+    await response.body?.cancel();
+    return { ok: false, code: "payload_too_large", message: "The image is larger than the upload limit." };
   }
   const bytes = await readCappedBytes(response.body, maxBytes);
   if (bytes === null) {
@@ -161,7 +180,7 @@ async function convertAndUpload(c: Ctx): Promise<Response> {
     if (!(await admissionAllowed(c.env, principal.agentId))) {
       return rateLimited(requestId, await readAgentLimits(c.env, policy, principal.agentId), 60);
     }
-    const fetched = await fetchPublicImage(parsedJson.value.image_url, policy.upload.max_bytes);
+    const fetched = await fetchPublicImage(parsedJson.value.image_url, policy.upload.max_bytes, blockedImageHosts(c.env, policy));
     if (!fetched.ok) {
       return agentError(c.env, policy, requestId, principal.agentId, fetched.code, fetched.message);
     }
@@ -213,7 +232,7 @@ async function convertAndUpload(c: Ctx): Promise<Response> {
   ).bind(principal.agentId, displaySha).first<{ id: string }>();
   if (existing) {
     const dedupedBody = { asset_id: existing.id, state: "ready", deduped: true, width, height };
-    await idempotencyInsert(
+    const saved = await idempotencyInsert(
       c.env.DB,
       principal.agentId,
       CONVERT_ROUTE,
@@ -223,6 +242,11 @@ async function convertAndUpload(c: Ctx): Promise<Response> {
       dedupedBody,
       hoursAhead(policy.retention.idempotency_hours),
     ).run();
+    if (Number(saved.meta.changes ?? 0) !== 1) {
+      const raced = await readIdempotency(c.env.DB, principal.agentId, CONVERT_ROUTE, key, bodyHash);
+      if (raced.action === "replay") return jsonResponse(requestId, raced.body, raced.status);
+      return agentError(c.env, policy, requestId, principal.agentId, "idempotency_conflict");
+    }
     return jsonResponse(requestId, dedupedBody, 200);
   }
 
@@ -254,49 +278,47 @@ async function convertAndUpload(c: Ctx): Promise<Response> {
   }
 
   const outcomeBody = { asset_id: assetId, state: "uploaded", width, height };
-  const batchResults = await c.env.DB.batch([
-    idempotencyInsert(
-      c.env.DB,
-      principal.agentId,
-      CONVERT_ROUTE,
-      key,
-      bodyHash,
-      202,
-      outcomeBody,
-      hoursAhead(policy.retention.idempotency_hours),
-    ),
-    c.env.DB.prepare(
-      `INSERT INTO assets
-         (id, agent_id, state, content_type, byte_size, sha256, thumb_byte_size, thumb_sha256,
-          reason_code, original_stored, thumb_stored, created_at, expires_at)
-       SELECT ?, ?, 'uploaded', 'image/webp', ?, ?, ?, ?, NULL, 1, ?, ?, ?
-        WHERE changes() = 1`,
-    ).bind(
-      assetId,
-      principal.agentId,
-      display.byteLength,
-      displaySha,
-      thumb?.byteLength ?? null,
-      thumbSha,
-      thumb === null ? 0 : 1,
-      createdAt,
-      expiresAt,
-    ),
-  ]);
-
-  if (Number(batchResults[0]?.meta.changes ?? 0) !== 1) {
-    await c.env.MEDIA.delete(thumb === null ? [originalKey(assetId)] : [originalKey(assetId), originalThumbKey(assetId)]);
-    await uploadWindow.refund();
-    const raced = await readIdempotency(c.env.DB, principal.agentId, CONVERT_ROUTE, key, bodyHash);
-    if (raced.action === "replay") return jsonResponse(requestId, raced.body, raced.status);
-    return agentError(c.env, policy, requestId, principal.agentId, "idempotency_conflict");
-  }
+  await c.env.DB.prepare(
+    `INSERT INTO assets
+       (id, agent_id, state, content_type, byte_size, sha256, thumb_byte_size, thumb_sha256,
+        reason_code, original_stored, thumb_stored, created_at, expires_at)
+     VALUES (?, ?, 'uploaded', 'image/webp', ?, ?, ?, ?, NULL, 1, ?, ?, ?)`,
+  ).bind(
+    assetId,
+    principal.agentId,
+    display.byteLength,
+    displaySha,
+    thumb?.byteLength ?? null,
+    thumbSha,
+    thumb === null ? 0 : 1,
+    createdAt,
+    expiresAt,
+  ).run();
 
   try {
     await c.env.ASSET_UPLOAD.send({ asset_id: assetId });
   } catch {
-    await c.env.DB.prepare("UPDATE assets SET state = 'reserved' WHERE id = ? AND state = 'uploaded'").bind(assetId).run();
+    await c.env.MEDIA.delete(thumb === null ? [originalKey(assetId)] : [originalKey(assetId), originalThumbKey(assetId)]).catch(() => undefined);
+    await c.env.DB.prepare("DELETE FROM assets WHERE id = ? AND state = 'uploaded'").bind(assetId).run().catch(() => undefined);
+    await uploadWindow.refund();
     return agentError(c.env, policy, requestId, principal.agentId, "processing_unavailable");
+  }
+
+  const saved = await idempotencyInsert(
+    c.env.DB,
+    principal.agentId,
+    CONVERT_ROUTE,
+    key,
+    bodyHash,
+    202,
+    outcomeBody,
+    hoursAhead(policy.retention.idempotency_hours),
+  ).run();
+
+  if (Number(saved.meta.changes ?? 0) !== 1) {
+    const raced = await readIdempotency(c.env.DB, principal.agentId, CONVERT_ROUTE, key, bodyHash);
+    if (raced.action === "replay") return jsonResponse(requestId, raced.body, raced.status);
+    return agentError(c.env, policy, requestId, principal.agentId, "idempotency_conflict");
   }
 
   return jsonResponse(requestId, outcomeBody, 202);

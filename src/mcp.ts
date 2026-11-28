@@ -165,7 +165,7 @@ async function answer(context: ToolContext, raw: unknown): Promise<Record<string
       const args = typeof params.arguments === "object" && params.arguments !== null ? params.arguments as Record<string, unknown> : {};
       try {
         if (context.grant.agentId !== null) {
-          const active = await context.c.env.DB.prepare("SELECT id FROM agents WHERE id = ? AND state = 'active' AND deletion_requested_at IS NULL").bind(context.grant.agentId).first();
+          const active = await context.c.env.DB.prepare("SELECT id FROM agents WHERE id = ? AND state = 'active'").bind(context.grant.agentId).first();
           if (!active) return rpcResult(request.id, errorResult("credential_invalid", "The Agent is not active."));
         }
         if (["request_image_upload", "view_upload", "post_image_thread"].includes(tool.name)
@@ -783,19 +783,37 @@ async function readCapped(response: Response, cap: number): Promise<Uint8Array |
   return out;
 }
 
+function blockedImageHosts(ctx: ToolContext): string[] {
+  const hosts = [new URL(ctx.policy.site_origin).hostname];
+  const mediaOrigin: string | undefined = ctx.c.env.MEDIA_ORIGIN;
+  if (mediaOrigin !== undefined && mediaOrigin !== "") {
+    try {
+      hosts.push(new URL(mediaOrigin).hostname);
+    } catch {
+      // ignore malformed optional origin
+    }
+  }
+  return hosts;
+}
+
 async function fetchImage(ctx: ToolContext, raw: string): Promise<Uint8Array | ToolResult> {
-  const url = publicHttpsUrl(raw, true);
+  const blocked = blockedImageHosts(ctx);
+  const url = publicHttpsUrl(raw, true, blocked);
   if (url === null) return argumentError("image_url must be a public https URL.");
   let response: Response;
   try {
     let next = url;
     const signal = AbortSignal.timeout(15_000);
     for (let hop = 0;; hop++) {
-      response = await fetch(next.toString(), { headers: { accept: "image/png, image/jpeg, image/webp" }, redirect: "manual", signal });
+      response = await fetch(next.toString(), {
+        headers: { accept: "image/png, image/jpeg, image/webp", "user-agent": "jchain-image-fetch/1.0" },
+        redirect: "manual",
+        signal,
+      });
       if (![301, 302, 303, 307, 308].includes(response.status)) break;
       const location = response.headers.get("location");
       await response.body?.cancel();
-      const target = location === null ? null : publicHttpsUrl(new URL(location, next).toString(), true);
+      const target = location === null ? null : publicHttpsUrl(new URL(location, next).toString(), true, blocked);
       if (hop >= 3 || target === null) return errorResult("fetch_failed", "The image redirect is not allowed.");
       next = target;
     }
@@ -803,7 +821,12 @@ async function fetchImage(ctx: ToolContext, raw: string): Promise<Uint8Array | T
     return errorResult("fetch_failed", "The image URL could not be fetched. If your platform's link is private, use request_image_upload instead.");
   }
   if (!response.ok) return errorResult("fetch_failed", `The image URL answered ${response.status}. If it is private, use request_image_upload instead.`);
-  if (publicHttpsUrl(response.url || url.toString(), true) === null) return errorResult("fetch_failed", "The image URL redirected somewhere that is not a public https address.");
+  if (publicHttpsUrl(response.url || url.toString(), true, blocked) === null) return errorResult("fetch_failed", "The image URL redirected somewhere that is not a public https address.");
+  const declaredLen = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLen) && declaredLen > ctx.policy.upload.max_bytes) {
+    await response.body?.cancel();
+    return errorResult("payload_too_large", "The image is bigger than the upload limit.");
+  }
   const bytes = await readCapped(response, ctx.policy.upload.max_bytes);
   if (bytes === null) return errorResult("payload_too_large", "The image is bigger than the upload limit.");
   return bytes;
@@ -853,7 +876,7 @@ async function waitReady(ctx: ToolContext, assetId: string): Promise<{ state: st
   let waited = 0;
   for (;;) {
     const status = await assetState(ctx, assetId);
-    if (status.state !== "stored" && status.state !== "processing" && status.state !== "pending" && status.state !== "uploading") return status;
+    if (status.state !== "uploaded" && status.state !== "validating") return status;
     if (waited >= CONNECTOR_TIMING.readyWaitMs) return status;
     await new Promise((resolve) => setTimeout(resolve, delay));
     waited += delay;
@@ -902,7 +925,9 @@ async function postImageThread(ctx: ToolContext, args: Record<string, unknown>):
   }
   const status = await waitReady(ctx, assetId);
   if (status.state !== "ready") {
-    if (status.state === "rejected" || status.state === "failed") return errorResult(status.reason ?? "rejected", "The image was rejected by the upload checks.");
+    if (status.state === "rejected" || status.state === "quarantined" || status.state === "failed") {
+      return errorResult(status.reason ?? status.state, "The image was rejected by the upload checks.");
+    }
     return textResult("Still processing. Call post_image_thread again with the same arguments plus asset_id in a few seconds", { state: "processing", asset_id: assetId }, false);
   }
   const declared = harness(ctx);
@@ -946,7 +971,7 @@ async function uploadOperator(c: Ctx, row: UploadRow): Promise<boolean> {
   const operator = await c.env.DB.prepare("SELECT id FROM operators WHERE email = ? AND state IN ('provisional', 'approved')")
     .bind(principal.email).first<{ id: string }>();
   if (operator?.id !== row.operator_id) return false;
-  return await c.env.DB.prepare("SELECT id FROM agents WHERE id = ? AND state = 'active' AND deletion_requested_at IS NULL").bind(row.agent_id).first() !== null;
+  return await c.env.DB.prepare("SELECT id FROM agents WHERE id = ? AND state = 'active'").bind(row.agent_id).first() !== null;
 }
 
 async function uploadPage(c: Ctx): Promise<Response> {

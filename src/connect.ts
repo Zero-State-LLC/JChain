@@ -131,7 +131,16 @@ async function claim(c: Ctx): Promise<Response> {
   const row = await c.env.DB.prepare(
     "SELECT * FROM agent_connections WHERE device_hash = ?",
   ).bind(deviceHash).first<ConnectionRow>();
-  if (!row) return errorResponse(requestId, "not_found");
+  if (!row) {
+    const ipHash = await sha256Hex(c.req.header("cf-connecting-ip") ?? "unknown");
+    const rate = await chargeHour(c.env, `connect-miss:${ipHash}`, 60);
+    if (!rate.ok) {
+      const res = errorResponse(requestId, "rate_limited");
+      res.headers.set("retry-after", String(rate.retryAfter));
+      return res;
+    }
+    return errorResponse(requestId, "not_found");
+  }
   if (row.state === "claimed") return jsonResponse(requestId, { state: "claimed" });
   const now = Date.now();
   const stamp = utcSeconds(new Date(now));

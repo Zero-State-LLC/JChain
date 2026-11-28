@@ -196,6 +196,7 @@ async function deleteExpiredAssets(env: RetentionEnv, policy: Policy, now: numbe
     `SELECT id FROM assets
       WHERE (state = 'deletion_pending'
          OR (state = 'reserved' AND expires_at < ?)
+         OR (state IN ('uploaded', 'validating') AND created_at < ?)
          OR (state = 'rejected' AND rejected_at IS NOT NULL AND rejected_at < ?)
          OR (state = 'rejected' AND rejected_at IS NULL AND created_at < ?)
          OR (state = 'quarantined' AND COALESCE(
@@ -207,7 +208,7 @@ async function deleteExpiredAssets(env: RetentionEnv, policy: Policy, now: numbe
       AND ${NO_HELD_POST}
       ORDER BY created_at, id
       LIMIT ?`,
-  ).bind(reservationCutoff, keepCutoff, legacyRejectedCutoff, keepCutoff, keepCutoff, RETENTION_BATCH).all<{ id: string }>();
+  ).bind(reservationCutoff, legacyRejectedCutoff, keepCutoff, legacyRejectedCutoff, keepCutoff, keepCutoff, RETENTION_BATCH).all<{ id: string }>();
   const candidates = (listed.results ?? []).map((row) => row.id);
   if (candidates.length === 0) return 0;
   const listedPlaceholders = candidates.map(() => "?").join(", ");
@@ -216,7 +217,7 @@ async function deleteExpiredAssets(env: RetentionEnv, policy: Policy, now: numbe
   await env.DB.prepare(
     `UPDATE assets SET state = 'deletion_pending'
       WHERE id IN (${listedPlaceholders}) AND ${NO_HELD_POST}
-        AND (state IN ('reserved', 'rejected')
+        AND (state IN ('reserved', 'rejected', 'uploaded', 'validating')
           OR (state = 'quarantined' AND ${NO_WAITING_POST})
           OR (state = 'ready' AND ${NO_POST}))`,
   ).bind(...candidates).run();

@@ -102,11 +102,18 @@ export async function resetAndSeed(): Promise<void> {
     env.DB.prepare("UPDATE admin_seats SET email = ? WHERE seat = 2").bind(ADMIN2),
     env.DB.prepare("INSERT INTO boards (id, slug, name) VALUES (?, ?, ?)").bind(BOARD_ID, "beta", "JChain"),
   ]);
-  await clearNamedQuota(env, `operator:${OPERATOR_ID}`);
-  await clearNamedQuota(env, `board:${BOARD_ID}`);
-  await clearNamedQuota(env, "global");
-  for (const name of ["oauth:global", "oauth:source:unknown", "connector:global", `connector:${OPERATOR_ID}`, `connector:${ADMIN2_OPERATOR_ID}`]) await clearNamedQuota(env, `security:${name}`);
-  await clearPublishingStop(env);
+  await Promise.all([
+    clearNamedQuota(env, `operator:${OPERATOR_ID}`),
+    clearNamedQuota(env, `board:${BOARD_ID}`),
+    clearNamedQuota(env, "global"),
+    clearNamedQuota(env, `reports:operator:${OPERATOR_ID}`),
+    clearNamedQuota(env, `reports:operator:${ADMIN2_OPERATOR_ID}`),
+    clearNamedQuota(env, "reports:global"),
+    ...["oauth:global", "oauth:source:unknown", "connector:global", `connector:${OPERATOR_ID}`, `connector:${ADMIN2_OPERATOR_ID}`].map(
+      (name) => clearNamedQuota(env, `security:${name}`),
+    ),
+    clearPublishingStop(env),
+  ]);
 }
 
 // v0.2.23: the sign-in request windows for one address and the service day.

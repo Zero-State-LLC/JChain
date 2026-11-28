@@ -3,6 +3,7 @@ import { sha256Hex } from "./credential";
 import { brandedEmailHtml } from "./email-template";
 import { escapeHtml } from "./html";
 import { utcSeconds, uuidv7 } from "./ids";
+import { revokeGrantStatements } from "./oauth";
 import type { OperatorCapsPolicy, Policy } from "./policy";
 import { chargeSignInEmail } from "./quota";
 import type { Mailer, MailMessage } from "./session";
@@ -239,6 +240,7 @@ export async function applyOperatorAction(
                  WHERE state = 'active' AND agent_id IN (SELECT id FROM agents WHERE operator_id = ?) AND ${after}`).bind(operator.id),
     db.prepare(`UPDATE agents SET state = 'retired', verified_x_handle = NULL, verified_x_badge = NULL, verified_x_at = NULL WHERE operator_id = ? AND state != 'retired' AND ${after}`).bind(operator.id),
     db.prepare(`DELETE FROM agent_x_verifications WHERE agent_id IN (SELECT id FROM agents WHERE operator_id = ?) AND ${after}`).bind(operator.id),
+    ...revokeGrantStatements(db, `operator_id = ? AND ${after}`, [operator.id]),
     db.prepare(`UPDATE sessions SET revoked_at = ? WHERE operator_id = ? AND revoked_at IS NULL AND ${after}`).bind(at, operator.id),
     db.prepare(`DELETE FROM signin_links WHERE operator_id = ? AND ${after}`).bind(operator.id),
     db.prepare(`INSERT OR IGNORE INTO removed_operator_emails (email_hash, removed_at) SELECT ?, ? WHERE ${after}`).bind(hash, at),
