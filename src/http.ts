@@ -40,8 +40,8 @@ export function characterLength(value: string): number {
   return Array.from(value).length;
 }
 
-// CT-04: text shaped like a Credential, an upload token, or a private key.
-export const SECRET_TEXT = /(?:jc|up|mt|mr|ss|sl|oc|cu)_[A-Za-z0-9_-]{20,}|-----BEGIN/;
+// CT-04: text shaped like a Credential, an upload token, a claim token, or a private key.
+export const SECRET_TEXT = /(?:jc|up|mt|mr|ss|sl|oc|cu|cl)_[A-Za-z0-9_-]{20,}|-----BEGIN/;
 
 // script-src allows the first-party GA loader ('self') and gtag.js on www.googletagmanager.com.
 // img-src also allows that host: after #322, production browser-smoke saw GA4 image beacons
@@ -58,7 +58,10 @@ export const HOME_CSP = HTML_CSP;
 const SIGN_IN_TOKEN = /\/signin\/sl_[A-Za-z0-9_-]+/g;
 
 export function redactRequestPath(pathname: string): string {
-  return pathname.replace(SIGN_IN_TOKEN, "/signin/sl_redacted").replace(/\/connector\/upload\/cu_[A-Za-z0-9_-]+/g, "/connector/upload/cu_redacted");
+  return pathname
+    .replace(SIGN_IN_TOKEN, "/signin/sl_redacted")
+    .replace(/\/connector\/upload\/cu_[A-Za-z0-9_-]+/g, "/connector/upload/cu_redacted")
+    .replace(/\/operator\/claim\/cl_[A-Za-z0-9_-]+/g, "/operator/claim/cl_redacted");
 }
 
 export function htmlResponse(requestId: string, html: string, status = 200, csp = HTML_CSP): Response {

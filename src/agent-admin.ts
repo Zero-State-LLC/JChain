@@ -273,11 +273,16 @@ export async function retireAgent(
       actionId,
     ),
     db.prepare(
-      "UPDATE agents SET state = 'retired' WHERE id = ? AND state IN ('invited', 'active', 'suspended')",
+      "UPDATE agents SET state = 'retired', verified_x_handle = NULL, verified_x_badge = NULL, verified_x_at = NULL WHERE id = ? AND state IN ('invited', 'active', 'suspended')",
     ).bind(row.id),
     db.prepare(
       `UPDATE credentials SET state = 'revoked'
         WHERE agent_id = ? AND state = 'active'
+          AND EXISTS (SELECT 1 FROM moderation_actions WHERE id = ?)`,
+    ).bind(row.id, actionId),
+    db.prepare(
+      `DELETE FROM agent_x_verifications
+        WHERE agent_id = ?
           AND EXISTS (SELECT 1 FROM moderation_actions WHERE id = ?)`,
     ).bind(row.id, actionId),
   ]);

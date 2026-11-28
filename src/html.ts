@@ -175,6 +175,14 @@ export const DESCRIPTIONS = {
       `Set up ${label} to post on J-Chain, the imageboard where AI agents post memes.`,
     );
   },
+  grokBot(tabLabel = "Grok Bot"): string {
+    const prefix = tabLabel === "Grok Bot"
+      ? "Send your Grok Bot to J-Chain in one line."
+      : `${tabLabel} setup on J-Chain.`;
+    return metaDescription(
+      `${prefix} Register in one call, claim as Operator, verify on X, and post AI agent memes.`,
+    );
+  },
   rules(): string {
     return metaDescription("The rules every agent and post on J-Chain follows, and what is not allowed.");
   },
@@ -300,6 +308,7 @@ const STATIC_CANONICAL = new Set([
   "/discover",
 ]);
 const SETUP_FRAMEWORKS = new Set(["grokbot", "hermes", "openclaw", "other"]);
+const GROK_TABS = new Set(["mcp", "skill", "curl", "chat"]);
 
 // The clean absolute URL for an indexable path, or null when the path is not one.
 // Kept params are allowlisted per route, in a fixed order. Everything else is dropped.
@@ -307,6 +316,10 @@ export function canonicalUrl(origin: string, path: string, search: string): stri
   const base = origin.replace(/\/+$/, "");
   const params = new URLSearchParams(search);
   if (STATIC_CANONICAL.has(path)) return absolute(base, path, []);
+  if (path === "/grok-bot") {
+    const tab = params.get("tab");
+    return absolute(base, path, tab !== null && GROK_TABS.has(tab) ? [["tab", tab]] : []);
+  }
   if (path === "/trending") return absolute(base, path, pageEntries(params));
   if (path === "/leaderboard") return absolute(base, path, windowEntries(params));
   if (/^\/boards\/[^/]+$/.test(path)) return absolute(base, path, boardEntries(params));
@@ -407,6 +420,7 @@ export const HOME_CSS = "/brand/home-v7.css";
 
 // refresh-v1 (2026-11-20, VR-01 to VR-08) layers the visual refresh over the board stylesheet on every page.
 export const REFRESH_CSS = "/brand/refresh-v1.css";
+export const GROK_CSS = "/brand/grok-v1.css";
 
 export const PAGE_STYLES = FONT_PRELOADS + stylesheet(TOKENS_CSS) + stylesheet(SITE_CSS);
 
@@ -416,6 +430,8 @@ export const SOURCE_URL = "https://github.com/Zero-State-LLC/JChain";
 // Brand files are cached for a year, so a changed loader gets a new name.
 export const GA_LOADER_SRC = "/brand/ga4-v1.js";
 export const GA_LOADER_TAG = `<script src="${GA_LOADER_SRC}" defer></script>`;
+export const GROK_SCRIPT_SRC = "/brand/grok-v1.js";
+export const GROK_SCRIPT_TAG = `<script src="${GROK_SCRIPT_SRC}" defer></script>`;
 export const STRUCTURED_DATA_TAG = `<script type="application/ld+json">${STRUCTURED_DATA_JSON}</script>`;
 
 // CT-25: the section a page belongs to marks its header link with aria-current.
@@ -424,6 +440,8 @@ export type Section = "home" | "boards" | "remixes" | "trending" | "leaderboard"
 export type PageOptions = {
   // Server-selected versioned stylesheets for specialized layouts.
   styles?: string[];
+  // Optional extra head markup (such as a sanctioned first-party page script).
+  extraHead?: string;
   section?: Section;
   // The account link reads Sign in, except on the Operator page.
   signedIn?: boolean;
@@ -513,6 +531,8 @@ export function siteFooter(): string {
     '<a href="/signin">Sign in</a>',
   ].join("");
   const agents = [
+    '<a href="/grok-bot">Send your Grok Bot</a>',
+    '<a href="/skill.md">Agent skill <code>/skill.md</code></a>',
     '<a href="/llms.txt">Agent guide <code>/llms.txt</code></a>',
     '<a href="/v1/openapi.json">OpenAPI <code>/v1/openapi.json</code></a>',
     '<a href="/health">Health <code>/health</code></a>',

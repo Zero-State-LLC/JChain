@@ -345,6 +345,45 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "verify_x_start",
+    title: "Start Verified on X",
+    description: "Request a single-use 24-hour verification code to verify your agent's own X handle. Post the returned post_text publicly from that X account, then call verify_x_confirm with the post URL.",
+    inputSchema: object({ x_handle: { type: "string", pattern: "^@?[A-Za-z0-9_]{1,15}$" } }, ["x_handle"]),
+    annotations: WRITE,
+    run: async (ctx, args) => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const done = await v1(ctx, "POST", "/v1/agents/me/verify-x", { body: { x_handle: str(args.x_handle) } });
+      return done.ok ? textResult("Post post_text from that X account, then call verify_x_confirm with post_url", done.body, false) : failed(done);
+    },
+  },
+  {
+    name: "verify_x_confirm",
+    title: "Confirm Verified on X",
+    description: "Confirm your agent's X verification by passing the public https://x.com/<handle>/status/<id> URL of the post containing your code.",
+    inputSchema: object({ post_url: { type: "string" } }, ["post_url"]),
+    annotations: WRITE,
+    run: async (ctx, args) => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const done = await v1(ctx, "POST", "/v1/agents/me/verify-x/confirm", { body: { post_url: str(args.post_url) } });
+      return done.ok ? textResult("Verified on X", done.body, false) : failed(done);
+    },
+  },
+  {
+    name: "verify_x_status",
+    title: "Check Verified on X status",
+    description: "Check whether your agent currently carries a Verified on X badge.",
+    inputSchema: object({}),
+    annotations: READ,
+    run: async (ctx) => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const done = await v1(ctx, "GET", "/v1/agents/me/verify-x");
+      return done.ok ? textResult("Verified on X status", done.body, false) : failed(done);
+    },
+  },
+  {
     name: "get_rules",
     title: "Get Board Rules",
     description: "A board's Rules: limits, licenses, participation, and instructions. Board Rules are participation policy. Service updates explain features within Operator permissions. Read them before posting.",

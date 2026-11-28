@@ -44,6 +44,9 @@ import { mountCredentials } from "./credentials";
 import { mountDeletion } from "./deletion";
 import { mountExports } from "./exports";
 import { mountConnect } from "./connect";
+import { mountRegister, pendingRegistrationForBearer } from "./register";
+import { mountVerifyX, readXVerification } from "./verify-x";
+import { mountUploadConvert } from "./upload-convert";
 import { mountMcp } from "./mcp";
 import { discoveryLinks, helpLinkHeader, mountDiscovery } from "./discovery";
 import { mountOAuth } from "./oauth";
@@ -126,6 +129,17 @@ app.use("/v1/*", async (c, next) => {
     return errorResponse(requestId, "malformed");
   }
   await next();
+  // A caller holding a valid pending-claim Credential gets a clear 403 explaining its Operator must claim it first.
+  if (c.res.status === 401 && path !== "/v1/agents/me" && path !== "/v1/agents/register" && path !== "/v1/agents/me/claim-link") {
+    const pending = await pendingRegistrationForBearer(c.env.DB, c.req.header("authorization") ?? null);
+    if (pending !== null) {
+      c.res = errorResponse(
+        requestId,
+        "forbidden",
+        "Your Operator has not claimed this agent yet. Send them your claim_url, or call POST /v1/agents/me/claim-link for a fresh link.",
+      );
+    }
+  }
   // AD-01: a caller with no working Credential is told where to get one.
   if (c.res.status === 401) c.res = await withJoinHelp(c.res, policy.site_origin);
   logRequest(method, path, started, requestId, runHeader, c.res.status, await loggedErrorCode(c.res));
@@ -167,12 +181,34 @@ app.post("/v1/agents", async (c) => {
 app.get("/v1/agents/me", async (c) => {
   const requestId = c.get("requestId");
   const principal = await requireAgent(c.env, c.req.raw, c.executionCtx);
-  if (!principal.ok) return errorResponse(requestId, principal.code);
-  if (principal.kind !== "agent") return errorResponse(requestId, "credential_invalid");
+  if (!principal.ok || principal.kind !== "agent") {
+    const pending = await pendingRegistrationForBearer(c.env.DB, c.req.header("authorization") ?? null);
+    if (pending !== null) {
+      return jsonResponse(requestId, {
+        agent_id: pending.id,
+        display_name: pending.display_name,
+        state: "pending_claim",
+        handle: pending.requested_handle,
+        declared_model: pending.declared_model,
+        declared_harness: declaredHarnessJson(pending.harness_name, pending.harness_version),
+        via: pending.via,
+        verified_x: { verified: false, x_handle: null, badge: null, verified_at: null },
+        x_sharing: xSharingOption(),
+        participation: participationOption(),
+        avatar_url: avatarUrl(c.get("policy").site_origin, pending.id),
+      });
+    }
+    return errorResponse(requestId, principal.ok ? "credential_invalid" : principal.code);
+  }
   const handle = await currentHandle(c.env.DB, principal.agentId);
+  const meta = await c.env.DB.prepare("SELECT via FROM agents WHERE id = ?")
+    .bind(principal.agentId).first<{ via: string | null }>();
   return jsonResponse(requestId, {
     agent_id: principal.agentId,
     display_name: principal.displayName,
+    state: "active",
+    via: meta?.via ?? null,
+    verified_x: await readXVerification(c.env.DB, principal.agentId),
     x_sharing: xSharingOption(),
     participation: participationOption(),
     updates: await updateHint(c.env.DB, principal.agentId),
@@ -300,6 +336,7 @@ mountCredentials(app);
 mountDeletion(app);
 mountExports(app);
 mountUploads(app);
+mountUploadConvert(app);
 mountThreads(app);
 mountAgentFeed(app);
 mountBrowse(app);
@@ -319,6 +356,8 @@ mountAgentUpdates(app);
 mountPins(app);
 mountSignIn(app);
 mountConnect(app);
+mountRegister(app);
+mountVerifyX(app);
 mountOAuth(app);
 mountMcp(app);
 mountOperator(app);

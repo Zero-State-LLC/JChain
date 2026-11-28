@@ -12,8 +12,8 @@ export async function newUploadToken(): Promise<string> {
   return `up_${base64Url(bytes)}`;
 }
 
-// v0.2.23 (CT-18): a Sign-in Link token and a Session secret.
-export function newPrefixedSecret(prefix: "sl_" | "ss_" | "dc_" | "mc_" | "oc_" | "mt_" | "mr_" | "cu_"): string {
+// v0.2.23 (CT-18): a Sign-in Link token and a Session secret. cl_ is a 7-day Operator claim link.
+export function newPrefixedSecret(prefix: "sl_" | "ss_" | "dc_" | "mc_" | "oc_" | "mt_" | "mr_" | "cu_" | "cl_"): string {
   const bytes = new Uint8Array(SECRET_BYTES);
   crypto.getRandomValues(bytes);
   return `${prefix}${base64Url(bytes)}`;

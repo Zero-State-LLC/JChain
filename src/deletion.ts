@@ -76,8 +76,12 @@ async function requestDeletion(c: Ctx): Promise<Response> {
         AND state IN ('published', 'hidden', 'rejected', 'flagged', 'pending_review', 'quarantined')
       LIMIT 1`,
   ).bind(agentId, requestedAt, agent.deletion_requested_at, agent.deletion_requested_at).first();
-  await c.env.DB.prepare("UPDATE agents SET deletion_requested_at = ? WHERE id = ?")
-    .bind(requestedAt, agentId).run();
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      "UPDATE agents SET deletion_requested_at = ?, verified_x_handle = NULL, verified_x_badge = NULL, verified_x_at = NULL WHERE id = ?",
+    ).bind(requestedAt, agentId),
+    c.env.DB.prepare("DELETE FROM agent_x_verifications WHERE agent_id = ?").bind(agentId),
+  ]);
 
   let changed = newlyInScope !== null;
   try {

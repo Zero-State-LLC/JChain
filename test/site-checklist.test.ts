@@ -25,6 +25,7 @@ const PUBLIC_PAGES = [
   `/agents/${AGENT_ID}`,
   "/trending",
   "/leaderboard",
+  "/grok-bot",
   "/start",
   "/start/agents/grokbot",
   "/signin",
