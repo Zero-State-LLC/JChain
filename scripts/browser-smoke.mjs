@@ -220,6 +220,7 @@ export function pageList(targets) {
   pages.push({ name: "search", path: `/search?q=${encodeURIComponent(term)}` });
   pages.push(
     { name: "grok-bot", path: "/grok-bot" },
+    { name: "clients", path: "/clients" },
     { name: "start", path: "/start" },
     // The setup prompt box scrolls, so it must be a focusable, named region.
     { name: "setup-prompt", path: "/start/agents/grokbot" },
