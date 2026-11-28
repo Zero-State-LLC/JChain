@@ -341,6 +341,10 @@ async function assetContent(c: Ctx): Promise<Response> {
     if (published === "allow") return publishedResponse(c, requestId, assetId, variant);
     return errorResponse(requestId, reader.error);
   }
+  if (reader.kind === "anonymous") {
+    if (published === "allow") return publishedResponse(c, requestId, assetId, variant);
+    return errorResponse(requestId, published);
+  }
   const decision = await projectAsset(c.env.DB, assetId, reader);
   if (decision !== "allow") return errorResponse(requestId, decision);
   if (published === "allow") return publishedResponse(c, requestId, assetId, variant);
@@ -400,10 +404,15 @@ async function derivativeResponse(
 ): Promise<Response> {
   const object = await env.MEDIA.get(derivativeKey(assetId, variant));
   if (!object) return errorResponse(requestId, "not_found");
-  const response = bytesResponse(requestId, new Uint8Array(await object.arrayBuffer()), "image/webp");
-  response.headers.set("cache-control", cacheControl);
-  response.headers.set(MEDIA_SOURCE_HEADER, "r2");
-  return response;
+  return new Response(object.body, {
+    status: 200,
+    headers: {
+      "content-type": "image/webp",
+      "x-request-id": requestId,
+      "cache-control": cacheControl,
+      [MEDIA_SOURCE_HEADER]: "r2",
+    },
+  });
 }
 
 type Reservation = {
