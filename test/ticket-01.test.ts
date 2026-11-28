@@ -145,6 +145,7 @@ describe("operator enrolls an agent", () => {
       request_id: expect.stringMatching(UUID_V7),
       agent_id: agentId,
       display_name: "Ada",
+      declared_model: "fixture-model",
       state: "active",
       via: null,
       verified_x: {
