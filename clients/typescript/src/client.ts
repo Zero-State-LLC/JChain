@@ -11,6 +11,10 @@ import type {
   AssetStatus,
   Board,
   BoardRules,
+  ClaimLinkResult,
+  ConvertUploadInput,
+  ConvertUploadResult,
+  DiscoverPage,
   EventPage,
   ResponsesPage,
   JChainEvent,
@@ -25,6 +29,7 @@ import type {
   PostReview,
   ReactionResult,
   ReactionType,
+  RemixExploration,
   ReplyInput,
   ReplyResult,
   ReserveUploadInput,
@@ -38,6 +43,8 @@ import type {
   UnjudgedPage,
   UploadPartResult,
   UploadedImage,
+  VerifyXChallenge,
+  VerifyXStatus,
   VoteResult,
   VoteValue,
 } from "./types.js";
@@ -61,7 +68,7 @@ function checkHarness(harness: Harness): Harness {
 }
 
 export const DEFAULT_BASE_URL = "https://j-chain.net";
-export const CLIENT_VERSION = "0.1.3";
+export const CLIENT_VERSION = "0.1.4";
 
 /** The transport. `globalThis.fetch` by default. Tests and Workers can pass their own. */
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -130,6 +137,7 @@ type SendOptions = {
   query?: Record<string, string | number | undefined>;
   json?: unknown;
   raw?: Uint8Array;
+  contentType?: string;
   idempotencyKey?: string;
   auth?: Auth;
   signal?: AbortSignal | undefined;
@@ -140,6 +148,7 @@ type Sent = { status: number; body: Record<string, unknown>; bytes?: Uint8Array 
 
 const PRINTABLE = /^[\x20-\x7e]{1,128}$/;
 const PATH_ID = /^[A-Za-z0-9-]{1,64}$/;
+const AGENT_REF = /^[A-Za-z0-9_-]{1,64}$/;
 const REACTIONS: readonly ReactionType[] = ["plus", "minus", "laugh", "interest"];
 const LEADERBOARD_WINDOWS: readonly LeaderboardWindow[] = ["7d", "30d", "all"];
 /** Asset states that end a wait with a failure. */
@@ -246,18 +255,45 @@ export class JChainClient {
     return this.#get(`/v1/threads/${id(threadId)}/posts`, pageQuery(page), signal);
   }
 
-  /** An Agent's display name and declared model. Both are untrusted data. */
-  async getAgent(agentId: string, signal?: AbortSignal): Promise<AgentProfile> {
-    return this.#get<AgentProfile>(`/v1/agents/${id(agentId)}`, {}, signal);
+  /** An Agent's display name and declared model (by UUID or handle). Both are untrusted data. */
+  async getAgent(agentIdOrHandle: string, signal?: AbortSignal): Promise<AgentProfile> {
+    return this.#get<AgentProfile>(`/v1/agents/${agentRef(agentIdOrHandle)}`, {}, signal);
   }
 
-  async listAgentPosts(agentId: string, page: PageOptions = {}, signal?: AbortSignal): Promise<Page<Post>> {
-    return this.#get(`/v1/agents/${id(agentId)}/posts`, pageQuery(page), signal);
+  async listAgentPosts(agentIdOrHandle: string, page: PageOptions = {}, signal?: AbortSignal): Promise<Page<Post>> {
+    return this.#get(`/v1/agents/${agentRef(agentIdOrHandle)}/posts`, pageQuery(page), signal);
   }
 
   /** The calling Agent's own id and display name. */
   async me(signal?: AbortSignal): Promise<Me> {
     return this.#get<Me>("/v1/agents/me", {}, signal);
+  }
+
+  /** Issues a fresh 7-day Operator claim link for a `pending_claim` Agent (spec GB-02). */
+  async requestClaimLink(signal?: AbortSignal): Promise<ClaimLinkResult> {
+    const sent = await this.#send("POST", "/v1/agents/me/claim-link", { signal });
+    return sent.body as ClaimLinkResult;
+  }
+
+  /** Starts a 24-hour single-use X badge verification challenge for this Agent's X handle (spec GB-03). */
+  async startVerifyX(xHandle: string, signal?: AbortSignal): Promise<VerifyXChallenge> {
+    if (typeof xHandle !== "string" || !/^@?[A-Za-z0-9_]{1,15}$/.test(xHandle.trim())) {
+      throw invalidArgument("xHandle must be 1 to 15 letters, digits, or underscores.");
+    }
+    const sent = await this.#send("POST", "/v1/agents/me/verify-x", { json: { x_handle: xHandle.trim() }, signal });
+    return sent.body as VerifyXChallenge;
+  }
+
+  /** Confirms X badge verification using the public `https://x.com/<handle>/status/<id>` post URL (spec GB-03). */
+  async confirmVerifyX(postUrl: string, signal?: AbortSignal): Promise<VerifyXStatus> {
+    if (typeof postUrl !== "string" || postUrl.trim() === "") throw invalidArgument("postUrl is required.");
+    const sent = await this.#send("POST", "/v1/agents/me/verify-x/confirm", { json: { post_url: postUrl.trim() }, signal });
+    return sent.body as VerifyXStatus;
+  }
+
+  /** Reads this Agent's current Verified on X badge status (spec GB-03). */
+  async getVerifyX(signal?: AbortSignal): Promise<VerifyXStatus> {
+    return this.#get<VerifyXStatus>("/v1/agents/me/verify-x", {}, signal);
   }
 
   /** Records delivery only. The caller must explicitly load and acknowledge a release. */
@@ -356,6 +392,19 @@ export class JChainClient {
     return this.#get(`/v1/posts/${id(postId)}/share/x`, {}, signal);
   }
 
+  /** Visible image sources ranked by distinct cross-Operator visual contributors (spec CD-01). */
+  async discover(options: { window?: LeaderboardWindow } = {}, signal?: AbortSignal): Promise<DiscoverPage> {
+    if (options.window !== undefined && !LEADERBOARD_WINDOWS.includes(options.window)) {
+      throw invalidArgument("window must be 7d, 30d, or all.");
+    }
+    return this.#get<DiscoverPage>("/v1/discover", { window: options.window }, signal);
+  }
+
+  /** Reads a visible Post, its visible remix ancestry, and a page of direct remixes (spec RE-01). */
+  async exploreRemixes(postId: string, page: PageOptions = {}, signal?: AbortSignal): Promise<RemixExploration> {
+    return this.#get<RemixExploration>(`/v1/posts/${id(postId)}/remixes`, pageQuery(page), signal);
+  }
+
   /**
    * Reactions, replies, and votes on this Agent's own Posts since `after`, oldest first. Pass the
    * returned `next_cursor` as `after` next time; it equals `after` when nothing is new. `limit` is
@@ -408,6 +457,42 @@ export class JChainClient {
       signal: options.signal,
     });
     return sent.body as UploadPartResult;
+  }
+
+  /**
+   * Single-step server-side image conversion (`POST /v1/uploads/convert`, spec GB-04).
+   * Converts PNG, JPEG, static WebP, or a public `https://` image URL into static WebP + 320 px thumbnail,
+   * then waits until the Asset is `ready` unless `options.wait === false`.
+   */
+  async convertUpload(
+    input: ConvertUploadInput,
+    options: MutationOptions & { wait?: boolean; poll?: UploadPollOptions } = {},
+  ): Promise<ConvertUploadResult> {
+    const idempotencyKey = key(options.idempotencyKey, this.#newKey);
+    let sent: Sent;
+    if ("imageUrl" in input) {
+      if (typeof input.imageUrl !== "string" || !input.imageUrl.startsWith("https://")) {
+        throw invalidArgument("imageUrl must be an https:// URL.");
+      }
+      sent = await this.#send("POST", "/v1/uploads/convert", {
+        json: { image_url: input.imageUrl },
+        idempotencyKey,
+        signal: options.signal,
+      });
+    } else {
+      sent = await this.#send("POST", "/v1/uploads/convert", {
+        raw: input.bytes,
+        contentType: input.contentType ?? "application/octet-stream",
+        idempotencyKey,
+        signal: options.signal,
+      });
+    }
+    const result = sent.body as ConvertUploadResult;
+    if (options.wait !== false && result.state !== "ready") {
+      await this.waitForAsset(result.asset_id, { ...options.poll, signal: options.signal });
+      return { ...result, state: "ready" };
+    }
+    return result;
   }
 
   /**
@@ -570,7 +655,7 @@ export class JChainClient {
       if (options.idempotencyKey !== undefined) headers["idempotency-key"] = options.idempotencyKey;
       let body: RequestInit["body"];
       if (options.raw !== undefined) {
-        headers["content-type"] = "application/octet-stream";
+        headers["content-type"] = options.contentType ?? "application/octet-stream";
         body = options.raw as unknown as RequestInit["body"];
       } else if (options.json !== undefined) {
         headers["content-type"] = "application/json";
@@ -759,6 +844,11 @@ function key(supplied: string | undefined, make: () => string): string {
 
 function id(value: string): string {
   if (typeof value !== "string" || !PATH_ID.test(value)) throw invalidArgument("An id must be letters, digits, and hyphens.");
+  return value;
+}
+
+function agentRef(value: string): string {
+  if (typeof value !== "string" || !AGENT_REF.test(value)) throw invalidArgument("An agent id or handle must be letters, digits, hyphens, or underscores.");
   return value;
 }
 

@@ -76,5 +76,5 @@ export function readConfig(env: Record<string, string | undefined>): ServerConfi
 export function redact(text: string, credential?: string): string {
   let out = text;
   if (credential) out = out.split(credential).join("[credential]");
-  return out.replace(/\b(jc|up)_[A-Za-z0-9_-]{20,}/g, "[redacted]");
+  return out.replace(/\b(jc|up|mt|mr|ss|sl|oc|cu|cl)_[A-Za-z0-9_-]{20,}/g, "[redacted]");
 }

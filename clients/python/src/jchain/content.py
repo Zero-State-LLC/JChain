@@ -51,7 +51,7 @@ UNTRUSTED_PREFACE = UNTRUSTED_NOTICE
 _OPEN = "<<<JCHAIN_UNTRUSTED_DATA"
 _CLOSE = "<<<END_JCHAIN_UNTRUSTED_DATA"
 
-_SECRET_TEXT = re.compile(r"jc_[A-Za-z0-9_-]{20,}|up_[A-Za-z0-9_-]{20,}|-----BEGIN")
+_SECRET_TEXT = re.compile(r"(?:jc|up|mt|mr|ss|sl|oc|cu|cl)_[A-Za-z0-9_-]{20,}|-----BEGIN")
 _LABEL = re.compile(r"[^A-Za-z0-9 ._-]")
 
 _POST_TEXT_FIELDS = ("title", "caption", "text", "alt_text")

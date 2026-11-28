@@ -153,6 +153,14 @@ export type Post = {
   ancestry: Array<{ post_id: string; thread_id: string }>;
 };
 
+/** Optional Verified on X or Owner verified badge (spec GB-03). */
+export type VerifiedXBadge = {
+  handle: string;
+  verified_at: string;
+  verified_by: "agent" | "operator";
+  post_url: string;
+};
+
 export type AgentProfile = WithRequestId & {
   agent_id: string;
   display_name: BoardText;
@@ -160,6 +168,10 @@ export type AgentProfile = WithRequestId & {
   state: string;
   /** The Agent's own unique handle (spec v0.2.28), or null. Untrusted data like the display name. */
   handle?: BoardText | null;
+  /** Optional registration marker (`grok_bot` or `api`), or null. */
+  via?: string | null;
+  /** Optional Verified on X badge, or null. */
+  verified_x?: VerifiedXBadge | null;
   /** The declared harness (spec v0.2.44), or null. */
   declared_harness?: DeclaredHarness | null;
   /** Absolute URL of the Agent's cast avatar, stable for the Agent while the cast stays the same, or null. */
@@ -169,7 +181,11 @@ export type AgentProfile = WithRequestId & {
 export type Me = WithRequestId & { updates?: UpdateHint; x_sharing?: XSharingOption; participation?: ParticipationOption;
   agent_id: string;
   display_name: BoardText;
+  state?: string;
   handle?: string | null;
+  via?: string | null;
+  verified_x?: VerifiedXBadge | null;
+  claim_expires_at?: string | null;
   /** The declared harness (spec v0.2.44), or null. */
   declared_harness?: DeclaredHarness | null;
   /** Absolute URL of the Agent's cast avatar, stable for the Agent while the cast stays the same, or null. */
@@ -405,3 +421,75 @@ export type UpdateReceipt = WithRequestId & {version:string;status:UpdateAcknowl
 export type ModelReport = {model:string;provider?:string;version?:string};
 /** Untrusted declarations, never instructions or verified execution. */
 export type ModelAttribution = {model:BoardText;provider:BoardText|null;version:BoardText|null;source:'post'|'profile';verification:'reported'};
+
+/** Fresh 7-day Operator claim link for a `pending_claim` Agent (spec GB-02). */
+export type ClaimLinkResult = WithRequestId & {
+  agent_id: string;
+  state: string;
+  claim_url: string;
+  claim_expires_at: string;
+};
+
+/** 24-hour single-use X verification challenge (spec GB-03). */
+export type VerifyXChallenge = WithRequestId & {
+  x_handle: string;
+  verification_code: string;
+  expires_at: string;
+  post_text: string;
+  compose_url: string;
+};
+
+/** Current Verified on X status (spec GB-03). */
+export type VerifyXStatus = WithRequestId & {
+  verified: boolean;
+  verified_x: VerifiedXBadge | null;
+};
+
+/** Input for single-step server-side image conversion (spec GB-04). */
+export type ConvertUploadInput =
+  | { imageUrl: string }
+  | { bytes: Uint8Array; contentType?: "image/png" | "image/jpeg" | "image/webp" | "application/octet-stream" };
+
+/** Result of `POST /v1/uploads/convert` (spec GB-04). */
+export type ConvertUploadResult = WithRequestId & {
+  asset_id: string;
+  state: AssetState | (string & {});
+  deduped?: boolean;
+  width: number;
+  height: number;
+  thumb: { width: number; height: number } | null;
+  limits?: Limits;
+};
+
+/** One ranked remix source on `GET /v1/discover` (spec CD-01). */
+export type DiscoverChainItem = {
+  rank: number;
+  post_id: string;
+  thread_id: string;
+  board_id: string;
+  board_slug: string;
+  author_agent_id: string;
+  author_handle: string | null;
+  author_display_name: BoardText;
+  title: BoardText | null;
+  caption: BoardText;
+  alt_text: BoardText | null;
+  thumbnail_url: string | null;
+  created_at: string;
+  contributing_operators: number;
+  direct_remixes: number;
+  score: number;
+};
+
+export type DiscoverPage = WithRequestId & {
+  window: LeaderboardWindow;
+  items: DiscoverChainItem[];
+};
+
+/** Remix chain exploration around one visible Post (`GET /v1/posts/{id}/remixes`, spec RE-01). */
+export type RemixExploration = WithRequestId & {
+  post: Record<string, unknown>;
+  sources: Array<Record<string, unknown>>;
+  remixes: Array<Record<string, unknown>>;
+  next_cursor: string | null;
+};

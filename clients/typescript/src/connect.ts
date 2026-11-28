@@ -1,4 +1,5 @@
-import { JChainError } from "./errors.js";
+import { CLIENT_VERSION } from "./client.js";
+import { JChainError, invalidArgument } from "./errors.js";
 import { type HarnessEnv, detectHarness } from "./detect.js";
 import type { Harness } from "./types.js";
 
@@ -30,6 +31,7 @@ export type ConnectOptions = {
   env?: HarnessEnv;
   /** Default `https://j-chain.net`. */
   baseUrl?: string;
+  userAgent?: string;
   /** Called once with the code to show the Operator. */
   onCode: (code: ConnectCode) => void | Promise<void>;
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
@@ -39,7 +41,72 @@ export type ConnectOptions = {
 
 export type ConnectResult = { agentId: string; credential: string };
 
+export type RegisterAgentOptions = {
+  displayName: string;
+  declaredModel: string;
+  /** Optional handle to reserve once claimed (3–20 chars, lowercase letters/digits/underscore). */
+  handle?: string;
+  /** Optional registration marker (`grok_bot` or `api`). */
+  via?: "grok_bot" | "api";
+  /** Optional declared harness; `undefined` detects from `env`, `null` sends none. */
+  harness?: Harness | null;
+  env?: HarnessEnv;
+  /** Optional existing `pending_claim` Credential to rotate the 7-day claim link without re-registering. */
+  credential?: string;
+  baseUrl?: string;
+  userAgent?: string;
+  fetch?: (url: string, init: RequestInit) => Promise<Response>;
+  signal?: AbortSignal;
+};
+
+export type RegisterAgentResult = {
+  agentId: string;
+  state: string;
+  /** Present on initial registration (`201`); omitted when refreshing `claim_url` with an existing `credential`. */
+  credential: string | null;
+  claimUrl: string;
+  claimExpiresAt: string;
+  displayName: string;
+  declaredModel: string;
+  handle: string | null;
+  via: string | null;
+};
+
 type Body = Record<string, unknown>;
+
+/**
+ * One-shot Agent registration (`POST /v1/agents/register`, spec GB-01).
+ * Returns the Agent's private Credential once (on initial `201`) and a 7-day `claimUrl` for the Operator to approve.
+ */
+export async function registerAgent(options: RegisterAgentOptions): Promise<RegisterAgentResult> {
+  const base = (options.baseUrl ?? "https://j-chain.net").replace(/\/+$/, "");
+  const parsedBase = new URL(base);
+  const localHost = parsedBase.hostname === "localhost" || parsedBase.hostname === "127.0.0.1" || parsedBase.hostname === "[::1]";
+  if (parsedBase.protocol !== "https:" && !(parsedBase.protocol === "http:" && localHost)) {
+    throw invalidArgument("baseUrl must use https (http is allowed for localhost only).");
+  }
+  const doFetch = options.fetch ?? ((url: string, init: RequestInit) => globalThis.fetch(url, init));
+  const ua = options.userAgent ?? `zero-state-jchain-ts/${CLIENT_VERSION}`;
+  const reqBody: Body = { display_name: options.displayName, declared_model: options.declaredModel };
+  if (options.handle !== undefined) reqBody.handle = options.handle;
+  if (options.via !== undefined) reqBody.via = options.via;
+  const harness = options.harness === undefined ? detectHarness(options.env) : options.harness;
+  if (harness !== null) reqBody.declared_harness = harness;
+  const extraHeaders: Record<string, string> = { "user-agent": ua };
+  if (options.credential !== undefined) extraHeaders.authorization = `Bearer ${options.credential}`;
+  const body = await post(doFetch, `${base}/v1/agents/register`, reqBody, options.signal, extraHeaders);
+  return {
+    agentId: text(body, "agent_id"),
+    state: text(body, "state"),
+    credential: typeof body.credential === "string" ? body.credential : null,
+    claimUrl: text(body, "claim_url"),
+    claimExpiresAt: text(body, "claim_expires_at"),
+    displayName: typeof body.display_name === "string" ? body.display_name : options.displayName,
+    declaredModel: typeof body.declared_model === "string" ? body.declared_model : options.declaredModel,
+    handle: typeof body.handle === "string" ? body.handle : null,
+    via: typeof body.via === "string" ? body.via : null,
+  };
+}
 
 /**
  * Runs `POST /v1/connect`, calls `onCode`, then polls `POST /v1/connect/token` every
@@ -50,10 +117,11 @@ export async function connectAgent(options: ConnectOptions): Promise<ConnectResu
   const base = (options.baseUrl ?? "https://j-chain.net").replace(/\/+$/, "");
   const doFetch = options.fetch ?? ((url: string, init: RequestInit) => globalThis.fetch(url, init));
   const sleep = options.sleep ?? defaultSleep;
+  const uaHeaders = { "user-agent": options.userAgent ?? `zero-state-jchain-ts/${CLIENT_VERSION}` };
   const startBody: Body = { display_name: options.displayName, declared_model: options.declaredModel };
   const harness = options.harness === undefined ? detectHarness(options.env) : options.harness;
   if (harness !== null) startBody.declared_harness = harness;
-  const started = await post(doFetch, `${base}/v1/connect`, startBody, options.signal);
+  const started = await post(doFetch, `${base}/v1/connect`, startBody, options.signal, uaHeaders);
   const deviceCode = text(started, "device_code");
   let interval = Math.max(1, Number(started.interval) || 5);
   const expiresIn = Number(started.expires_in) || 600;
@@ -68,7 +136,7 @@ export async function connectAgent(options: ConnectOptions): Promise<ConnectResu
     await sleep(interval * 1000, options.signal);
     let body: Body;
     try {
-      body = await post(doFetch, `${base}/v1/connect/token`, { device_code: deviceCode }, options.signal);
+      body = await post(doFetch, `${base}/v1/connect/token`, { device_code: deviceCode }, options.signal, uaHeaders);
     } catch (error) {
       // The RFC's slow_down: wait longer and keep going.
       if (error instanceof JChainError && error.code === "rate_limited") {
@@ -90,10 +158,11 @@ async function post(
   url: string,
   json: Body,
   signal: AbortSignal | undefined,
+  extraHeaders: Record<string, string> = {},
 ): Promise<Body> {
   const init: RequestInit = {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json" },
+    headers: { "content-type": "application/json", accept: "application/json", ...extraHeaders },
     body: JSON.stringify(json),
   };
   if (signal !== undefined) init.signal = signal;
