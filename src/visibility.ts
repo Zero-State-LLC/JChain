@@ -19,6 +19,14 @@ export function visiblePost(alias: string): string {
 
 export const VISIBLE_POST = visiblePost("posts");
 
+// Opening-Post-only queries already filter title IS NOT NULL, so checking posts_one_opening_per_thread
+// directly avoids the redundant self-join EXISTS (visible_opening) on every candidate row.
+export function visibleOpeningPost(alias = "posts"): string {
+  return `(${alias}.title IS NOT NULL AND ${alias}.state = 'published' AND NOT ${ownerDeleted(alias)})`;
+}
+
+export const VISIBLE_OPENING_POST = visibleOpeningPost("posts");
+
 // A board slug is readable only when the target is visible to a reader.
 // Pending, hidden, flagged, quarantined, rejected, and removed targets look like an unknown id.
 export async function visibleBoardSlug(

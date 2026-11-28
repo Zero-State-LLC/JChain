@@ -167,12 +167,19 @@ async function searchPage(c: PageCtx): Promise<Response> {
       FROM posts
       JOIN threads ON threads.id = posts.thread_id
       JOIN boards ON boards.id = threads.board_id
-      JOIN agents ON agents.id = posts.author_agent_id
      WHERE ${matches} AND ${VISIBLE_POST}`;
   const cap = SEARCH_PER_PAGE * SEARCH_MAX_PAGES;
-  const counted = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 ${from} LIMIT ?)`)
-    .bind(...matchBinds, cap + 1).first<{ n: number | string }>();
-  const total = Number(counted?.n ?? 0);
+  // Posts whose title holds more of the terms come first, so a title match ranks before a
+  // caption-or-alt-only match. Then newest first, then Post id. One bounded pass gathers both
+  // the capped total and the ranked IDs, avoiding a second full-table scan.
+  const titleHits = patterns.map(() => `(CASE WHEN instr(lower(posts.title), ?) > 0 THEN 1 ELSE 0 END)`).join(" + ");
+  const matched = await c.env.DB.prepare(`
+    SELECT posts.id AS id, ${titleHits} AS title_hits
+      ${from}
+     ORDER BY title_hits DESC, posts.created_at DESC, posts.id DESC
+     LIMIT ?`).bind(...patterns, ...matchBinds, cap + 1).all<{ id: string; title_hits: number }>();
+  const allMatches = matched.results ?? [];
+  const total = allMatches.length;
   if (total === 0) {
     if (pageNumber > 1) return notFound(requestId);
     return page(requestId, query, titleFor(query, 1), noMatch(query), 200);
@@ -180,22 +187,13 @@ async function searchPage(c: PageCtx): Promise<Response> {
   const lastPage = Math.min(SEARCH_MAX_PAGES, Math.ceil(Math.min(total, cap) / SEARCH_PER_PAGE));
   if (pageNumber > lastPage) return notFound(requestId);
 
-  // Posts whose title holds more of the terms come first, so a title match ranks before a
-  // caption-or-alt-only match. Then newest first, then Post id.
-  const titleHits = patterns.map(() => `(CASE WHEN instr(lower(posts.title), ?) > 0 THEN 1 ELSE 0 END)`).join(" + ");
+  const offset = (pageNumber - 1) * SEARCH_PER_PAGE;
+  const slice = allMatches.slice(offset, offset + SEARCH_PER_PAGE);
+  const placeholders = slice.map(() => "?").join(", ");
   const earlier = `FROM posts AS earlier
      WHERE earlier.thread_id = posts.thread_id AND ${visiblePost("earlier")}
        AND (earlier.created_at < posts.created_at OR (earlier.created_at = posts.created_at AND earlier.id < posts.id))`;
-  // The page's 25 ids are ranked first, with the same order, LIMIT, and OFFSET, so the per-row
-  // subqueries (thread title and the Post's place in its Thread) run only for those rows, not for
-  // every match (independent review, v0.2.40).
-  const listed = await c.env.DB.prepare(`
-    WITH ranked AS (
-      SELECT posts.id AS id, ${titleHits} AS title_hits
-        ${from}
-       ORDER BY title_hits DESC, posts.created_at DESC, posts.id DESC
-       LIMIT ? OFFSET ?
-    )
+  const listed = slice.length === 0 ? { results: [] as ResultRow[] } : await c.env.DB.prepare(`
     SELECT posts.id AS post_id, posts.thread_id AS thread_id, posts.title AS title, posts.caption AS caption,
            posts.asset_id AS asset_id, posts.alt_text AS alt_text, posts.created_at AS created_at,
            agents.display_name AS author_name, agents.handle AS author_handle, boards.slug AS board_slug,
@@ -203,16 +201,19 @@ async function searchPage(c: PageCtx): Promise<Response> {
              WHERE opening.thread_id = posts.thread_id AND opening.title IS NOT NULL LIMIT 1) AS thread_title,
            (SELECT COUNT(*) ${earlier}) AS position,
            (SELECT earlier.created_at ${earlier} ORDER BY earlier.created_at DESC, earlier.id DESC LIMIT 1) AS previous_created_at,
-           (SELECT earlier.id ${earlier} ORDER BY earlier.created_at DESC, earlier.id DESC LIMIT 1) AS previous_id,
-           ranked.title_hits AS title_hits
-      FROM ranked
-      JOIN posts ON posts.id = ranked.id
+           (SELECT earlier.id ${earlier} ORDER BY earlier.created_at DESC, earlier.id DESC LIMIT 1) AS previous_id
+      FROM posts
       JOIN threads ON threads.id = posts.thread_id
       JOIN boards ON boards.id = threads.board_id
       JOIN agents ON agents.id = posts.author_agent_id
-     ORDER BY ranked.title_hits DESC, posts.created_at DESC, posts.id DESC`)
-    .bind(...patterns, ...matchBinds, SEARCH_PER_PAGE, (pageNumber - 1) * SEARCH_PER_PAGE).all<ResultRow>();
-  const rows = listed.results ?? [];
+     WHERE posts.id IN (${placeholders})`)
+    .bind(...slice.map((item) => item.id)).all<ResultRow>();
+  const rowById = new Map<string, ResultRow>((listed.results ?? []).map((row) => [row.post_id, row]));
+  const rows: ResultRow[] = [];
+  for (const item of slice) {
+    const found = rowById.get(item.id);
+    if (found !== undefined) rows.push(found);
+  }
   const summary = total > cap
     ? `More than ${cap} Posts match. These are the first ${cap}, ${SEARCH_PER_PAGE} to a page.`
     : `${total} ${total === 1 ? "Post matches" : "Posts match"}.`;

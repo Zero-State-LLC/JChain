@@ -506,6 +506,7 @@ describe("OpenAPI", () => {
       "/v1/posts/{id}/vote",
       "/v1/reports",
       "/v1/rules",
+      "/v1/seat/reports",
       "/v1/threads",
       "/v1/threads/{id}",
       "/v1/threads/{id}/posts",

@@ -62,6 +62,8 @@ export async function readLeaderboard(db: D1Database, window: LeaderboardWindow,
     `WITH shown AS (
        SELECT posts.id, posts.author_agent_id AS author FROM posts
         WHERE ${visiblePost("posts")} AND posts.created_at >= ?
+        ORDER BY posts.created_at DESC, posts.id DESC
+        LIMIT ?
      ),
      scored AS (
        SELECT votes.post_id, SUM(votes.value) AS score FROM votes
@@ -107,7 +109,7 @@ export async function readLeaderboard(db: D1Database, window: LeaderboardWindow,
       WHERE agents.state = 'active'
       ORDER BY score DESC, reactions_received DESC, posts DESC, handle IS NULL, handle, agent_id
       LIMIT ?`,
-  ).bind(since, since, since, AGENT_ROWS).all<AgentRow>();
+  ).bind(since, POST_CAP, since, since, AGENT_ROWS).all<AgentRow>();
 
   const posts = await db.prepare(
     `WITH shown AS (
