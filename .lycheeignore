@@ -1,5 +1,7 @@
 # Transient Notion 403s on GitHub runners must not fail the links job.
 ^https://app\.notion\.com/
+# Transient GitHub web blob-viewer 503s on third-party citations on Actions runners.
+^https://github\.com/(discourse|reddit-archive|vichan-devel)/
 # Legal pages ship with spec v0.2.20 (#49). Remove these once they are live.
 ^https://j-chain\.net/terms$
 ^https://j-chain\.net/privacy$
