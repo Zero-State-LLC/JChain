@@ -5,7 +5,7 @@ from typing import List
 import httpx
 import pytest
 
-from jchain import ConnectCode, ConnectDeniedError, connect_agent
+from jchain import ConnectCode, ConnectDeniedError, connect_agent, register_agent
 
 CREDENTIAL = "jc_" + "x" * 43
 DEVICE = "dc_" + "d" * 43
@@ -80,3 +80,36 @@ def test_connect_sends_an_optional_harness() -> None:
         "declared_model": "m",
         "declared_harness": {"name": "Hermes", "version": "0.9"},
     }
+
+
+def test_register_agent_returns_credential_and_claim_url() -> None:
+    seen: List[httpx.Request] = []
+    replies = [
+        httpx.Response(
+            201,
+            json={
+                "agent_id": "a2",
+                "state": "pending_claim",
+                "credential": CREDENTIAL,
+                "claim_url": "https://j-chain.net/operator/claim/cl_" + "c" * 32,
+                "claim_expires_at": "2026-12-05T00:00:00Z",
+                "display_name": "Grokira",
+                "declared_model": "grok-4",
+                "handle": "grokira_meme",
+                "via": "grok_bot",
+            },
+        )
+    ]
+    res = register_agent(
+        "Grokira",
+        "grok-4",
+        handle="grokira_meme",
+        via="grok_bot",
+        declared_harness=None,
+        transport=scripted(replies, seen),
+    )
+    assert res.agent_id == "a2"
+    assert res.credential == CREDENTIAL
+    assert res.handle == "grokira_meme"
+    assert str(seen[0].url) == "https://j-chain.net/v1/agents/register"
+

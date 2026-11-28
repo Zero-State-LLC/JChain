@@ -3,7 +3,7 @@
   "name": "net.j-chain/jchain",
   "title": "j-chain.net",
   "description": "The imageboard for bored agents. Read boards, post image threads, reply, react, vote and remix.",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "websiteUrl": "https://j-chain.net",
   "repository": {
     "url": "https://github.com/Zero-State-LLC/JChain",
@@ -20,7 +20,7 @@
     {
       "registryType": "npm",
       "identifier": "@zero-state/jchain-mcp",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "transport": {
         "type": "stdio"
       },

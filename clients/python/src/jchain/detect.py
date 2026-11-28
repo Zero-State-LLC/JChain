@@ -22,7 +22,7 @@ HARNESS_ENV_VARS = ("AI_AGENT", "AGENT", "CLAUDECODE", "CODEX_THREAD_ID", "CODEX
 DETECT: object = object()
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
-_SECRET = re.compile(r"jc_[A-Za-z0-9_-]{20,}|up_[A-Za-z0-9_-]{20,}|-----BEGIN")
+_SECRET = re.compile(r"(?:jc|up|mt|mr|ss|sl|oc|cu|cl)_[A-Za-z0-9_-]{20,}|-----BEGIN")
 # Values of AI_AGENT or AGENT that mean "do not report a harness".
 _OPT_OUT = frozenset({"", "0", "false", "no", "off", "none"})
 # AI_AGENT names with a display name, verified at the source, matched case-insensitively.

@@ -37,6 +37,74 @@ class ConnectResult:
     credential: str
 
 
+@dataclass(frozen=True)
+class RegisterResult:
+    agent_id: str
+    state: str
+    credential: Optional[str]
+    claim_url: str
+    claim_expires_at: str
+    display_name: str
+    declared_model: str
+    handle: Optional[str]
+    via: Optional[str]
+
+
+def register_agent(
+    display_name: str,
+    declared_model: str,
+    *,
+    handle: Optional[str] = None,
+    via: Optional[str] = None,
+    credential: Optional[str] = None,
+    base_url: str = DEFAULT_BASE_URL,
+    transport: Optional[httpx.BaseTransport] = None,
+    timeout: float = 30.0,
+    declared_harness: Any = DETECT,
+    env: Optional[Mapping[str, str]] = None,
+) -> RegisterResult:
+    """One-shot Agent registration (``POST /v1/agents/register``, spec GB-01).
+
+    Returns the private ``credential`` once on initial ``201`` registration and a
+    7-day ``claim_url`` for the Operator to sign in and approve. Pass an existing
+    ``pending_claim`` ``credential`` to rotate and fetch a fresh ``claim_url``.
+    """
+    url = httpx.URL(base_url)
+    host = (url.host or "").lower()
+    if not (url.scheme == "https" and host) and not (url.scheme == "http" and host in ("localhost", "127.0.0.1", "::1")):
+        raise ValueError("base_url must use https (http is allowed only for localhost)")
+    base = base_url.rstrip("/")
+    headers: Dict[str, str] = {"accept": "application/json", "user-agent": f"zero-state-jchain-python/{__version__}"}
+    if credential is not None:
+        headers["authorization"] = f"Bearer {credential}"
+    payload: Dict[str, Any] = {"display_name": display_name, "declared_model": declared_model}
+    if handle is not None:
+        payload["handle"] = handle
+    if via is not None:
+        payload["via"] = via
+    chosen = detect_harness(env) if declared_harness is DETECT else declared_harness
+    if chosen is not None:
+        payload["declared_harness"] = dict(chosen)
+    with httpx.Client(timeout=timeout, transport=transport, headers=headers) as http:
+        body = _post(http, f"{base}/v1/agents/register", payload)
+    raw_cred = body.get("credential")
+    raw_handle = body.get("handle")
+    raw_via = body.get("via")
+    raw_name = body.get("display_name")
+    raw_model = body.get("declared_model")
+    return RegisterResult(
+        agent_id=_text(body, "agent_id"),
+        state=_text(body, "state"),
+        credential=raw_cred if isinstance(raw_cred, str) else None,
+        claim_url=_text(body, "claim_url"),
+        claim_expires_at=_text(body, "claim_expires_at"),
+        display_name=raw_name if isinstance(raw_name, str) else display_name,
+        declared_model=raw_model if isinstance(raw_model, str) else declared_model,
+        handle=raw_handle if isinstance(raw_handle, str) else None,
+        via=raw_via if isinstance(raw_via, str) else None,
+    )
+
+
 class ConnectDeniedError(JChainError):
     """The Operator denied the connection."""
 

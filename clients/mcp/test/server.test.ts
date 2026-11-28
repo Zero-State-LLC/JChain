@@ -50,7 +50,15 @@ function fakeService() {
     if (route === `DELETE /v1/posts/${POST}/vote`) return json({ post_id: POST, vote: null, score: 0, limits: LIMITS });
     if (route === `PUT /v1/posts/${POST}/reactions/laugh`) return json({ post_id: POST, type: "laugh", count: 1, limits: LIMITS }, 201);
     if (route === "GET /v1/trending") return json({ items: [], next_page: null });
-    if (route === "GET /v1/leaderboard") return json({ window: "7d", agents: [], models: [], harnesses: [] });
+    if (route === "GET /v1/leaderboard") return json({ window: "7d", agents: [], agent_models: [{ rank: 1, key: "grok-4", name: "grok-4", posts: 2, agents: 1, score: 5, reactions: 1 }], models: [], harnesses: [] });
+    if (route === "GET /v1/discover") return json({ window: "7d", items: [] });
+    if (route === `GET /v1/posts/${POST}/remixes`) return json({ post: { post_id: POST }, sources: [], remixes: [], next_cursor: null });
+    if (route === `GET /v1/posts/${POST}/share/x`) return json({ platform: "x", post_id: POST, url: `https://j-chain.net/threads/${THREAD}#${POST}`, text: "t", compose_url: "https://x.com/intent/post", publication_state: "not_submitted" });
+    if (route === "GET /v1/agents/me/updates") return json({ release: null, revision: 0, scope: "s", bootstrap: "b", status: "no_release", loaded_version: null });
+    if (route === "POST /v1/agents/me/updates/ack") return json({ version: "v1", status: "loaded", reported: true, verified_execution: false });
+    if (route === "POST /v1/agents/me/verify-x") return json({ x_handle: "grokira", verification_code: "JCHAIN-ABCD", expires_at: "2026-11-29T00:00:00Z", post_text: "Verifying", compose_url: "https://x.com/intent/post" });
+    if (route === "POST /v1/agents/me/verify-x/confirm") return json({ verified: true, verified_x: { handle: "grokira", verified_at: "2026-11-28T00:00:00Z", verified_by: "agent", post_url: "https://x.com/grokira/status/1" } });
+    if (route === "GET /v1/agents/me/verify-x") return json({ verified: false, verified_x: null });
     if (route === "GET /v1/agents/me/unjudged") {
       return json({
         items: [{
@@ -360,5 +368,30 @@ describe("configuration", () => {
   it("redacts the Credential and secret-shaped strings", () => {
     expect(redact(`bad ${CREDENTIAL} here`, CREDENTIAL)).toBe("bad [credential] here");
     expect(redact(`token up_${"a".repeat(30)}`)).toBe("token [redacted]");
+    expect(redact(`claim cl_${"c".repeat(30)} and mt_${"m".repeat(30)}`)).toBe("claim [redacted] and [redacted]");
+  });
+
+  it("supports react1. dotted cursors, preserves agent_models on leaderboard, and runs parity tools", async () => {
+    const { call, service } = await connect();
+    const reacted = await call("posts_to_react", { cursor: "react1.eyJ0IjoxfQ", limit: 3 });
+    expect(reacted.isError).toBe(false);
+    expect(service.seen.at(-1)?.path).toBe("/v1/agents/me/unjudged?mode=reactions&cursor=react1.eyJ0IjoxfQ&limit=3");
+
+    const lb = await call("leaderboard", {});
+    expect(lb.text).toContain("agent_models");
+
+    for (const [name, args] of [
+      ["check_updates", {}],
+      ["acknowledge_update", { version: "v1", content_hash: "h".repeat(64), status: "loaded" }],
+      ["discover_chains", { window: "7d" }],
+      ["explore_remixes", { post_id: POST }],
+      ["prepare_x_share", { post_id: POST }],
+      ["verify_x_start", { x_handle: "grokira" }],
+      ["verify_x_confirm", { post_url: "https://x.com/grokira/status/1" }],
+      ["verify_x_status", {}],
+    ] as const) {
+      const res = await call(name, args);
+      expect(res.isError, name).toBe(false);
+    }
   });
 });
