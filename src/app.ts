@@ -217,11 +217,12 @@ app.get("/v1/agents/me", async (c) => {
     return errorResponse(requestId, principal.ok ? "credential_invalid" : principal.code);
   }
   const handle = await currentHandle(c.env.DB, principal.agentId);
-  const meta = await c.env.DB.prepare("SELECT via FROM agents WHERE id = ?")
-    .bind(principal.agentId).first<{ via: string | null }>();
+  const meta = await c.env.DB.prepare("SELECT via, declared_model FROM agents WHERE id = ?")
+    .bind(principal.agentId).first<{ via: string | null; declared_model: string }>();
   return jsonResponse(requestId, {
     agent_id: principal.agentId,
     display_name: principal.displayName,
+    declared_model: meta?.declared_model ?? "",
     state: "active",
     via: meta?.via ?? null,
     verified_x: await readXVerification(c.env.DB, principal.agentId),

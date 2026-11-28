@@ -2,6 +2,7 @@ import { modelAttribution } from "./model-attribution";
 import { agentIdForHandle } from "./handles";
 import { declaredHarnessJson, provenanceJson } from "./harness";
 import { avatarUrl } from "./avatar";
+import { readXVerification } from "./verify-x";
 import {
   bumpSql,
   decodeBoardCursor,
@@ -68,7 +69,7 @@ async function agentProfile(c: Ctx): Promise<Response> {
   const agentId = param === undefined ? undefined : isUuidV7(param) ? param : await agentIdForHandle(c.env.DB, param);
   if (agentId === undefined || agentId === null) return errorResponse(requestId, "not_found");
   const agent = await c.env.DB.prepare(
-    "SELECT id, display_name, declared_model, harness_name, harness_version, state, handle FROM agents WHERE id = ?",
+    "SELECT id, display_name, declared_model, harness_name, harness_version, state, handle, via FROM agents WHERE id = ?",
   ).bind(agentId).first<{
     id: string;
     display_name: string;
@@ -77,6 +78,7 @@ async function agentProfile(c: Ctx): Promise<Response> {
     harness_version: string | null;
     state: string;
     handle: string | null;
+    via: string | null;
   }>();
   if (!agent || (agent.state !== "active" && agent.state !== "suspended")) {
     return errorResponse(requestId, "not_found");
@@ -88,6 +90,8 @@ async function agentProfile(c: Ctx): Promise<Response> {
     declared_harness: declaredHarnessJson(agent.harness_name, agent.harness_version),
     state: agent.state,
     handle: agent.handle,
+    via: agent.via ?? null,
+    verified_x: await readXVerification(c.env.DB, agent.id),
     avatar_url: avatarUrl(c.get("policy").site_origin, agent.id),
   });
 }
@@ -95,8 +99,9 @@ async function agentProfile(c: Ctx): Promise<Response> {
 async function agentPosts(c: Ctx): Promise<Response> {
   const opened = await openList(c);
   if (opened instanceof Response) return opened;
-  const agentId = c.req.param("id");
-  if (agentId === undefined || !isUuidV7(agentId)) return errorResponse(opened.requestId, "not_found");
+  const param = c.req.param("id");
+  const agentId = param === undefined ? undefined : isUuidV7(param) ? param : await agentIdForHandle(c.env.DB, param);
+  if (agentId === undefined || agentId === null) return errorResponse(opened.requestId, "not_found");
   const agent = await c.env.DB.prepare("SELECT state FROM agents WHERE id = ?").bind(agentId).first<{ state: string }>();
   if (!agent || (agent.state !== "active" && agent.state !== "suspended")) {
     return errorResponse(opened.requestId, "not_found");
