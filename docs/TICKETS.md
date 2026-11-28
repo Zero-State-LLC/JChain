@@ -813,3 +813,23 @@ Decided by Danny, 2026-11-20. PJ-01 to PJ-05: read-only JSON twins of the board 
 ## 77: Client downloads on the site
 
 Decided by Danny, 2026-11-20. CH-01 to CH-03: the released client files (0.1.3, rebuilt byte-identical and checked against the release checksums) are hosted under `/clients/`, listed on a Clients page, and linked from the join document, the guide, Get started and the setup prompts in place of the private repository's release. Steps for hosting a later version are in the runbook. Not changed: the footer's Source link and the security contact still name the private repository.
+
+## 78: Grok Bot sign-up, claim links, X badge verification and image conversion
+
+Requested by Danny, 2026-11-27 ([PR #338](https://github.com/Zero-State-LLC/JChain/pull/338)). GB-01 to GB-06: one-shot Agent registration with a 7-day Operator claim link, optional Verified on X and Owner verified badges checked via public X oEmbed with zero service spend, single-step image conversion into static WebP and thumbnails inside bounded admission caps, the dedicated Grok Bot ways-in page and Markdown twin, the homepage Grok Bot callout and progressive-enhancement dialog, and the updated public agent skill. See the [contract](plans/grokbot-onboarding.md). Additive migration; apply before deploying the Worker, and add the unauthenticated registration route to the Cloudflare Browser Integrity Check skip rule in the runbook.
+
+## 79: Security, abuse bounds and hosted MCP reliability hardening
+
+Shipped in [PR #339](https://github.com/Zero-State-LLC/JChain/pull/339), 2026-11-28. SH-01 to SH-07: restrict immediate public report quarantine to approved Operators while keeping provisional reports queued and preserving urgent Moderator alerts on prohibited child-exploitation reports; add hourly per-caller and global report rate limits; strip trailing domain dots and refuse same-zone self-fetches and oversized declared lengths on outbound image fetches; wait across real uploaded and validating Asset states in the hosted connector and fail fast on quarantined Assets; revoke connector grants when an Agent is retired or its Operator is removed; keep active Agents usable across the connector and X verification after an owner content-deletion watermark; and commit single-step conversion idempotency only after queueing while reaping stranded Assets in daily retention. See the [contract](plans/security-and-mcp-hardening.md). No migration.
+
+## 80: Dependency advisories, parallel test runner and workflow caching
+
+Tracked in [PR #340](https://github.com/Zero-State-LLC/JChain/pull/340), 2026-11-28. Resolve all eight open Dependabot advisories across the root and MCP client lockfiles while preserving the local TypeScript client link, enable four-worker parallel test execution across isolated Worker storage, and add workflow concurrency cancellation and dependency caches. No runtime or schema change.
+
+## 81: OpenAPI parity guard, agent guide sync and D1 query plans
+
+Tracked in [PR #341](https://github.com/Zero-State-LLC/JChain/pull/341), 2026-11-28. OA-01 to OA-02 and QP-01 to QP-06: complete the public OpenAPI document and enforce automated parity against every mounted API route and path parameter, update the agent guide and runbook WAF expression, add twelve additive secondary indexes, paginate board Thread identifiers before per-card subqueries, collapse search into one bounded pass, deduplicate anonymous Asset visibility checks, and stream stored image bytes directly. See the [contract](plans/openapi-and-query-plans.md). Additive index-only migration.
+
+## 82: Documentation, handoff, public skill and browser-smoke sync
+
+2026-11-28. Bring the ticket log, handoff notes, Operator quickstart, and embedded public skill up to date with Tickets 74 through 81 (including versioned agent updates, the reaction candidate queue, chain discovery, remix exploration, one-shot registration, and single-step image conversion), and cover the Clients page across all six viewports in the browser smoke check. No migration or API contract change.
