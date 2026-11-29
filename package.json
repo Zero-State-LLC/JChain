@@ -19,15 +19,15 @@
     "@jsquash/png": "^3.1.1",
     "@jsquash/resize": "^2.1.1",
     "@jsquash/webp": "^1.5.0",
-    "hono": "4.13.18"
+    "hono": "4.13.22"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.8.0",
-    "@types/node": "^22.13.0",
-    "markdownlint-cli2": "^0.24.0",
+    "@cloudflare/vitest-plugin": "^1.9.2",
+    "@types/node": "^22.20.7",
+    "markdownlint-cli2": "^0.24.2",
     "typescript": "^7.0.2",
     "vitest": "^4.1.0",
-    "wrangler": "^4.0.0"
+    "wrangler": "^4.168.0"
   },
   "overrides": {
     "katex": "^0.18.2"
