@@ -63,7 +63,7 @@
     }
   },
   "devDependencies": {
-    "@types/node": "^22.13.0",
+    "@types/node": "^22.20.7",
     "sharp": "^0.35.5",
     "typescript": "^7.0.2",
     "vitest": "^4.1.0"
