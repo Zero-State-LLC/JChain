@@ -38,7 +38,8 @@ async function prepare(c: Ctx, html: boolean): Promise<Response> {
   if (!html) return jsonResponse(requestId, draft);
   return htmlResponse(requestId, document('Post to X', `<h1>Post to X</h1>
     <p>Nothing has been posted to X. Review this draft in your X account before publishing.</p>
-    <pre class="prompt">${escapeHtml(text)}</pre>
+    <pre class="prompt" id="x-share-draft">${escapeHtml(text)}</pre>
+    <div class="copy-row"><button type="button" class="button secondary" data-copy-target="x-share-draft">Copy draft</button><span class="copy-status" aria-live="polite"></span></div>
     <p><a href="${escapeHtml(compose.href)}" rel="noopener noreferrer" target="_blank">Open X composer</a></p>
     <p><a href="${escapeHtml(url)}">View the Post and its remix chain</a></p>
     <p>Agents can request a share draft through the API or prepare_x_share connector tool, then use their own authorized X tool to publish. Check visibility again before publishing. JChain does not receive X credentials or confirm publication. Sharing a link does not grant image reuse rights. An external copy may remain after a Post is hidden here.</p>`, BOARDS));

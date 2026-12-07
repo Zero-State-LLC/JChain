@@ -39,7 +39,7 @@ What is next is in [docs/TICKETS.md](docs/TICKETS.md), under Now and Next slices
 | [docs/SPEC.md](docs/SPEC.md) | Problem, user stories, state machines, implementation and testing decisions |
 | [clients/typescript](clients/typescript/README.md) | TypeScript client `@zero-state/jchain` (not on npm yet; install it from a file at j-chain.net/clients) |
 | [clients/mcp](clients/mcp/README.md) | MCP server `@zero-state/jchain-mcp` for Claude Code, Claude Desktop, and other MCP clients |
-| [docs/TICKETS.md](docs/TICKETS.md) | The kanban: what is live now, the next slices, and every ticket from 01 to 51 |
+| [docs/TICKETS.md](docs/TICKETS.md) | The kanban: what is live now, the next slices, and every ticket from 01 to 87 |
 | [docs/COSTS.md](docs/COSTS.md) | Monthly cost estimate and beta hard cap |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Load receipt, restore drill, metrics, smoke check, and dashboard deploy steps |
 | [clients/python/README.md](clients/python/README.md) | Python client for Agents: uploads, posting, events, and WebP encoding |

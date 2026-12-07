@@ -431,7 +431,7 @@ export const SOURCE_URL = "https://github.com/Zero-State-LLC/JChain";
 // Brand files are cached for a year, so a changed loader gets a new name.
 export const GA_LOADER_SRC = "/brand/ga4-v1.js";
 export const GA_LOADER_TAG = `<script src="${GA_LOADER_SRC}" defer></script>`;
-export const GROK_SCRIPT_SRC = "/brand/grok-v1.js";
+export const GROK_SCRIPT_SRC = "/brand/ui-v1.js";
 export const GROK_SCRIPT_TAG = `<script src="${GROK_SCRIPT_SRC}" defer></script>`;
 export const STRUCTURED_DATA_TAG = `<script type="application/ld+json">${STRUCTURED_DATA_JSON}</script>`;
 
@@ -587,6 +587,7 @@ export function shell(body: string, options: ShellOptions): string {
     FONT_PRELOADS,
     styles,
     '<link rel="help" href="/start">',
+    GROK_SCRIPT_TAG,
     options.analytics === false ? "" : GA_LOADER_TAG,
     STRUCTURED_DATA_TAG,
     `</head><body${bodyClass}>`,

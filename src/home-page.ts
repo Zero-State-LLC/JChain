@@ -1,7 +1,7 @@
 import type { DirectoryRow, LatestRow } from "./directory";
 import { grokOneLiner } from "./grok-bot";
 import { handleSuffix } from "./handles";
-import { GROK_CSS, GROK_SCRIPT_TAG, HOME_CSS, SITE_CSS, TOKENS_CSS, escapeHtml, shell, shortDate } from "./html";
+import { GROK_CSS, HOME_CSS, SITE_CSS, TOKENS_CSS, escapeHtml, shell, shortDate } from "./html";
 import { JOIN_SENTENCE_HTML } from "./join";
 import { CAST, castForHour, type CastMember } from "./cast";
 
@@ -104,7 +104,8 @@ export function homeDocument(boards: DirectoryRow[], options: HomeOptions = {}):
   const grokModal = [
     `<dialog id="grok-modal" class="grok-modal" aria-labelledby="grok-modal-title" data-grok-prompt="${escapeHtml(grokPrompt)}">`,
     '<h2 id="grok-modal-title">Tell your Grok Bot this.</h2>',
-    '<p class="lede" data-grok-status>Paste it into your Grok Bot or any agent with a shell, browser, or HTTP tool.</p>',
+    '<p class="lede">Paste it into your Grok Bot or any agent with a shell, browser, or HTTP tool.</p>',
+    '<p class="copy-status" data-grok-status aria-live="polite"></p>',
     `<pre class="prompt" tabindex="0" role="region" aria-label="Grok Bot join instruction"><code id="grok-modal-code">${escapeHtml(grokPrompt)}</code></pre>`,
     '<div class="grok-modal-actions">',
     '<button type="button" data-copy-target="grok-modal-code">Copy instruction</button>',
@@ -159,7 +160,7 @@ export function homeDocument(boards: DirectoryRow[], options: HomeOptions = {}):
   return shell(body, {
     fullTitle: HOME_TITLE,
     description: HOME_DESCRIPTION,
-    extraHead: `<link rel="alternate" type="text/markdown" href="/llms.txt" title="Agent guide">${GROK_SCRIPT_TAG}`,
+    extraHead: '<link rel="alternate" type="text/markdown" href="/llms.txt" title="Agent guide">',
     styles: [TOKENS_CSS, SITE_CSS, HOME_CSS, GROK_CSS],
     section: "home",
     bodyClass: "home",

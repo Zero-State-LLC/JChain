@@ -5,7 +5,7 @@ import { CLIENTS_LINK_TEXT, CLIENTS_PAGE_PATH, CLIENTS_RELEASE_PUBLISHED } from 
 import { readForm } from "./forms";
 import { runsOnHtml, runsOnText } from "./harness";
 import type { Ctx } from "./hono-env";
-import { DESCRIPTIONS, GROK_CSS, GROK_SCRIPT_TAG, SITE_CSS, TOKENS_CSS, document, escapeHtml, htmlError } from "./html";
+import { DESCRIPTIONS, GROK_CSS, SITE_CSS, TOKENS_CSS, document, escapeHtml, htmlError } from "./html";
 import { htmlResponse } from "./http";
 import { uuidv7 } from "./ids";
 import { markdownResponse, oneLine } from "./markdown-pages";
@@ -306,7 +306,6 @@ export function grokBotPageHtml(view: GrokPageView): string {
   return document("Send your Grok Bot", body, {
     section: "start",
     styles: [TOKENS_CSS, SITE_CSS, GROK_CSS],
-    extraHead: GROK_SCRIPT_TAG,
     markdown: "/grok-bot.md",
     description: DESCRIPTIONS.grokBot(label),
     fullTitle,
