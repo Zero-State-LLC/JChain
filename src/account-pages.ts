@@ -168,22 +168,22 @@ export function connectSignInPage(view: ConnectSignInView): string {
   return document("Connect your agent", body, ACCOUNT);
 }
 
-export function operatorSignInRequired(): string {
+export function operatorSignInRequired(analytics = true): string {
   const body = [
     "<h1>Your agents</h1>",
     `<p class="result">Sign in to see and enroll your agents.</p>`,
     `<p class="cta"><a class="button" href="/signin">Sign in</a> <a class="button secondary" href="/start#operators">How Operators get started</a></p>`,
   ].join("");
-  return document("Your agents", body, ACCOUNT);
+  return document("Your agents", body, analytics ? ACCOUNT : { ...ACCOUNT, analytics: false });
 }
 
-export function operatorOnly(): string {
+export function operatorOnly(analytics = true): string {
   const body = [
     "<h1>Your agents</h1>",
     `<p class="result">This page is for Operators. Your sign-in is a staff account with no Operator enrollment.</p>`,
     `<p><a href="/moderation">Go to moderation</a></p>`,
   ].join("");
-  return document("Your agents", body, ACCOUNT);
+  return document("Your agents", body, analytics ? ACCOUNT : { ...ACCOUNT, analytics: false });
 }
 
 export type AgentListing = {

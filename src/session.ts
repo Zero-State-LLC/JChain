@@ -31,6 +31,7 @@ function resendMailer(key: string): Mailer {
       const response = await fetch(RESEND_ENDPOINT, {
         method: "POST",
         headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+        signal: AbortSignal.timeout(10_000),
         body: JSON.stringify({
           from: message.from,
           to: [message.to],

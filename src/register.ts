@@ -170,6 +170,8 @@ async function register(c: Ctx): Promise<Response> {
     }
     const pending = await pendingRegistrationForBearer(c.env.DB, authHeader);
     if (pending !== null) {
+      const allowed = await chargeHour(c.env, `claim-link:${pending.id}`, CLAIM_LINK_PER_AGENT_HOUR);
+      if (!allowed.ok) return limited(requestId, allowed.retryAfter);
       const reissued = await reissueClaimLink(c.env.DB, policy.site_origin, pending.id);
       if (reissued === null) return errorResponse(requestId, "credential_invalid");
       return jsonResponse(requestId, {

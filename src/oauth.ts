@@ -190,7 +190,15 @@ export async function resolveClient(env: Env, clientId: string): Promise<Client 
     return { clientId: row.client_id, clientName: row.client_name, redirectUris: JSON.parse(row.redirect_uris) as string[] };
   }
   if (clientId.startsWith("mc_")) return null;
-  const url = publicHttpsUrl(clientId);
+  const blockedHosts: string[] = [];
+  const policy = policyOf(env);
+  if (policy !== null) {
+    try { blockedHosts.push(new URL(policy.site_origin).hostname); } catch { /* ignore */ }
+  }
+  if (typeof env.MEDIA_ORIGIN === "string" && env.MEDIA_ORIGIN !== "") {
+    try { blockedHosts.push(new URL(env.MEDIA_ORIGIN).hostname); } catch { /* ignore */ }
+  }
+  const url = publicHttpsUrl(clientId, false, blockedHosts);
   if (url === null) return null;
   const document = await fetchMetadata(url);
   if (document === null || document.client_id !== clientId) return null;
@@ -468,7 +476,10 @@ async function exchangeCode(env: Env, params: URLSearchParams): Promise<Response
   if (params.get("redirect_uri") !== row.redirect_uri) return oauthError("invalid_grant", "The redirect_uri does not match.");
   if (!(await pkceMatches(params.get("code_verifier") ?? "", row.code_challenge))) return oauthError("invalid_grant", "The code_verifier does not match.");
   const used = await env.DB.prepare("UPDATE oauth_requests SET status = 'used' WHERE id = ? AND status = 'approved'").bind(row.id).run();
-  if (Number(used.meta.changes ?? 0) !== 1) return oauthError("invalid_grant", "The code was already used.");
+  if (Number(used.meta.changes ?? 0) !== 1) {
+    await revokeGrant(env.DB, row.grant_id);
+    return oauthError("invalid_grant", "The code was already used.");
+  }
   if (!(await grantUsable(env.DB, row.grant_id))) return oauthError("invalid_grant", "This connection was revoked.");
   await env.DB.prepare("UPDATE oauth_clients SET last_used_at = ? WHERE client_id = ?").bind(utcSeconds(), row.client_id).run();
   return issueTokens(env.DB, row.grant_id);

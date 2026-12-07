@@ -151,6 +151,10 @@ async function quarantineForScan(
   return applied;
 }
 
+export async function markScanDeadLetter(db: D1Database, postId: string): Promise<void> {
+  await markUnscanned(db, postId, 0, "failed", null);
+}
+
 async function markUnscanned(
   db: D1Database,
   postId: string,

@@ -78,18 +78,18 @@ export function mountOperator(app: Hono<AppEnv>): void {
   app.post("/operator/connections/:id/disconnect", disconnect);
 }
 
-async function open(c: Ctx, write: boolean): Promise<Opened | Response> {
+async function open(c: Ctx, write: boolean, analytics = true): Promise<Opened | Response> {
   const requestId = uuidv7();
   const policy = policyOf(c.env);
-  if (policy === null) return failure(requestId, "policy_missing");
+  if (policy === null) return failure(requestId, "policy_missing", undefined, analytics);
   const principal = await requireOperator(c.env, c.req.raw, c.executionCtx);
   if (!principal.ok) {
-    if (principal.code === "forbidden") return htmlResponse(requestId, operatorOnly(), 403);
-    if (principal.code === "not_enrolled") return htmlResponse(requestId, operatorOnly(), 403);
-    return htmlResponse(requestId, operatorSignInRequired(), 401);
+    if (principal.code === "forbidden") return htmlResponse(requestId, operatorOnly(analytics), 403);
+    if (principal.code === "not_enrolled") return htmlResponse(requestId, operatorOnly(analytics), 403);
+    return htmlResponse(requestId, operatorSignInRequired(analytics), 401);
   }
-  if (principal.kind !== "operator") return htmlResponse(requestId, operatorOnly(), 403);
-  if (write && !sameOrigin(c.req.raw, policy.site_origin)) return failure(requestId, "forbidden");
+  if (principal.kind !== "operator") return htmlResponse(requestId, operatorOnly(analytics), 403);
+  if (write && !sameOrigin(c.req.raw, policy.site_origin)) return failure(requestId, "forbidden", undefined, analytics);
   return {
     requestId,
     policy,
@@ -246,10 +246,10 @@ function concealed(failure: AdminFailure): AdminFailure {
   return failure.code === "forbidden" ? { ok: false, code: "not_found" } : failure;
 }
 
-function failure(requestId: string, code: keyof typeof ERRORS, message?: string): Response {
+function failure(requestId: string, code: keyof typeof ERRORS, message?: string, analytics = true): Response {
   const error = ERRORS[code];
   const text = message ?? (code === "state_conflict" ? "The agent is not in a state that allows this." : error.message);
-  return htmlResult(requestId, "Your agents", text, BACK, BACK_LABEL, error.status, SIGNED_IN);
+  return htmlResult(requestId, "Your agents", text, BACK, BACK_LABEL, error.status, analytics ? SIGNED_IN : { ...SIGNED_IN, analytics: false });
 }
 
 // CT-28: the Operator approves or denies a code their agent showed them.
@@ -441,10 +441,10 @@ async function claimForm(c: Ctx): Promise<Response> {
     }
   }
 
-  const opened = await open(c, false);
+  const opened = await open(c, false, false);
   if (opened instanceof Response) return noReferrer(opened);
   const operator = await operatorAttestation(c.env.DB, opened.caller.email);
-  if (operator === null) return noReferrer(failure(opened.requestId, "forbidden"));
+  if (operator === null) return noReferrer(failure(opened.requestId, "forbidden", undefined, false));
 
   const pending = await findPendingClaim(c.env.DB, token);
   if (pending === null) {
@@ -471,24 +471,24 @@ async function claimForm(c: Ctx): Promise<Response> {
 }
 
 async function claimAnswer(c: Ctx): Promise<Response> {
-  const opened = await open(c, true);
+  const opened = await open(c, true, false);
   if (opened instanceof Response) return noReferrer(opened);
   const token = validClaimToken(c.req.param("token"));
   if (token === null) return noReferrer(htmlResponse(opened.requestId, claimMissingPage(), 404));
   const form = await readForm(c.req.raw);
-  if (!form.ok) return noReferrer(failure(opened.requestId, "malformed"));
+  if (!form.ok) return noReferrer(failure(opened.requestId, "malformed", undefined, false));
   const operator = await operatorAttestation(c.env.DB, opened.caller.email);
-  if (operator === null) return noReferrer(failure(opened.requestId, "forbidden"));
+  if (operator === null) return noReferrer(failure(opened.requestId, "forbidden", undefined, false));
 
   const decision = form.value.decision;
   if (decision !== "approve" && decision !== "deny") {
-    return noReferrer(failure(opened.requestId, "malformed"));
+    return noReferrer(failure(opened.requestId, "malformed", undefined, false));
   }
   if (decision === "approve") {
     const capped = await claimCap(c, opened, operator.id, token);
     if (capped !== null) return capped;
     if (!operator.attested && form.value.attest !== "yes") {
-      return noReferrer(failure(opened.requestId, "attestation_required"));
+      return noReferrer(failure(opened.requestId, "attestation_required", undefined, false));
     }
   }
 
@@ -505,7 +505,7 @@ async function claimAnswer(c: Ctx): Promise<Response> {
       const capped = await claimCap(c, opened, operator.id, token);
       if (capped !== null) return capped;
     }
-    if (result.code === "roster_full") return noReferrer(failure(opened.requestId, "roster_full"));
+    if (result.code === "roster_full") return noReferrer(failure(opened.requestId, "roster_full", undefined, false));
     return noReferrer(htmlResponse(opened.requestId, claimMissingPage(), 404));
   }
   if (!result.approved) {

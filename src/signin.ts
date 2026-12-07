@@ -232,8 +232,17 @@ async function useLink(c: Ctx): Promise<Response> {
   const requestId = uuidv7();
   const policy = policyOf(c.env);
   const enabled = emailSignIn(c.env, policy);
-  if (policy === null || enabled === null) return htmlError(requestId, "policy_missing", "Sign in", "/signin", "Sign in", ACCOUNT);
-  if (!sameOrigin(c.req.raw, policy.site_origin)) return htmlError(requestId, "forbidden", "Sign in", "/signin", "Sign in", ACCOUNT);
+  const noAnalytics = { ...ACCOUNT, analytics: false };
+  if (policy === null || enabled === null) {
+    const response = htmlError(requestId, "policy_missing", "Sign in", "/signin", "Sign in", noAnalytics);
+    response.headers.set("referrer-policy", "no-referrer");
+    return response;
+  }
+  if (!sameOrigin(c.req.raw, policy.site_origin)) {
+    const response = htmlError(requestId, "forbidden", "Sign in", "/signin", "Sign in", noAnalytics);
+    response.headers.set("referrer-policy", "no-referrer");
+    return response;
+  }
   const token = c.req.param("token") ?? "";
   const started = await consumeLink(c.env.DB, token, enabled.auth)
     ?? await consumeSignupLink(c.env.DB, token, policy, enabled.auth);
