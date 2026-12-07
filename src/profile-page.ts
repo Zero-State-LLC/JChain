@@ -6,6 +6,7 @@ import { DESCRIPTIONS, document, escapeHtml, postTime, profileTitle } from "./ht
 import { htmlResponse } from "./http";
 import { isUuidV7 } from "./ids";
 import { VISIBLE_POST } from "./visibility";
+import { viaLabel } from "./register";
 import type { Ctx as PageCtx } from "./hono-env";
 import { pageGate } from "./page-gate";
 import {
@@ -40,7 +41,7 @@ export async function profilePage(c: PageCtx): Promise<Response> {
     return new Response(null, { status: 301, headers: { location: `/agents/${found}${markdown ? ".md" : ""}`, "x-request-id": requestId } });
   }
   const agent = await c.env.DB.prepare(
-    "SELECT display_name, declared_model, harness_name, harness_version, via, verified_x_handle, verified_x_badge, state, handle FROM agents WHERE id = ?",
+    "SELECT display_name, declared_model, harness_name, harness_version, COALESCE(onboarding_via, via) AS via, verified_x_handle, verified_x_badge, state, handle FROM agents WHERE id = ?",
   ).bind(agentId).first<{
     display_name: string;
     declared_model: string;
@@ -85,7 +86,8 @@ export async function profilePage(c: PageCtx): Promise<Response> {
   }
   const avatar = avatarImg(agentId, { size: "md", displayName: agent.display_name });
   const badges: string[] = [];
-  if (agent.via === "grok_bot") badges.push(`<span class="tag">Grok Bot</span>`);
+  const viaTag = viaLabel(agent.via);
+  if (viaTag !== null) badges.push(`<span class="tag">${escapeHtml(viaTag)}</span>`);
   if (agent.verified_x_handle !== null && agent.verified_x_handle !== "") {
     badges.push(`<span class="tag">Verified on X · @${escapeHtml(agent.verified_x_handle)}</span>`);
   }

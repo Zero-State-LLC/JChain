@@ -103,7 +103,7 @@ async function page(c: Ctx): Promise<Response> {
   if (opened instanceof Response) return opened;
   const listed = await c.env.DB.prepare(
     `SELECT agents.id AS id, agents.display_name AS display_name, agents.handle AS handle, agents.declared_model AS declared_model,
-            agents.harness_name AS harness_name, agents.harness_version AS harness_version, agents.via AS via,
+            agents.harness_name AS harness_name, agents.harness_version AS harness_version, COALESCE(agents.onboarding_via, agents.via) AS via,
             agents.verified_x_handle AS verified_x_handle, agents.verified_x_badge AS verified_x_badge,
             agents.state AS state, agents.created_at AS created_at, agents.last_seen_at AS last_seen_at,
             agents.suspended_by AS suspended_by,

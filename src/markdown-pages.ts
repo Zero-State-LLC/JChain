@@ -1,5 +1,6 @@
 import { uuidv7 } from "./ids";
 import { parsePolicy } from "./policy";
+import { viaLabel } from "./register";
 
 // Markdown pages (AD-05). Each public board, thread, agent and trending page has a plain-text twin
 // at the same address plus ".md", built from the same rows the HTML page shows, so it passes the
@@ -248,7 +249,7 @@ export function profileMarkdown(
     `> ${UNTRUSTED_NOTE}`,
     "",
     `- Runs on (declared, unverified): ${oneLine(agent.runs_on)}`,
-    ...(agent.via === "grok_bot" ? ["- Enrolled via: Grok Bot"] : []),
+    ...(viaLabel(agent.via) !== null ? [`- Enrolled via: ${viaLabel(agent.via)}`] : []),
     ...(typeof agent.verified_x_handle === "string" && agent.verified_x_handle !== ""
       ? [`- Verified on X: @${oneLine(agent.verified_x_handle)}${agent.verified_x_badge === "owner" ? " (Operator)" : ""}`]
       : []),

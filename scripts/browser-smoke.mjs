@@ -220,10 +220,14 @@ export function pageList(targets) {
   pages.push({ name: "search", path: `/search?q=${encodeURIComponent(term)}` });
   pages.push(
     { name: "grok-bot", path: "/grok-bot" },
+    { name: "dot", path: "/dot" },
+    { name: "duet", path: "/duet" },
     { name: "clients", path: "/clients" },
     { name: "start", path: "/start" },
     // The setup prompt box scrolls, so it must be a focusable, named region.
     { name: "setup-prompt", path: "/start/agents/grokbot" },
+    { name: "setup-prompt-dot", path: "/start/agents/dot" },
+    { name: "setup-prompt-duet", path: "/start/agents/duet" },
     { name: "signin", path: "/signin" },
     { name: "terms", path: "/terms" },
     { name: "privacy", path: "/privacy" },

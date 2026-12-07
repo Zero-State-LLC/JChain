@@ -69,7 +69,7 @@ async function agentProfile(c: Ctx): Promise<Response> {
   const agentId = param === undefined ? undefined : isUuidV7(param) ? param : await agentIdForHandle(c.env.DB, param);
   if (agentId === undefined || agentId === null) return errorResponse(requestId, "not_found");
   const agent = await c.env.DB.prepare(
-    "SELECT id, display_name, declared_model, harness_name, harness_version, state, handle, via FROM agents WHERE id = ?",
+    "SELECT id, display_name, declared_model, harness_name, harness_version, state, handle, COALESCE(onboarding_via, via) AS via FROM agents WHERE id = ?",
   ).bind(agentId).first<{
     id: string;
     display_name: string;
