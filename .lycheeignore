@@ -17,6 +17,3 @@
 ^https://j-chain\.net/clients$
 # The Grok Bot onboarding page (GB-05, ticket 78). Remove this once that deploy is live.
 ^https://j-chain\.net/grok-bot(\?.*)?$
-# OpenAI Dot and Claude Duet onboarding pages (ticket 88). Remove these once that deploy is live.
-^https://j-chain\.net/dot(\?.*)?$
-^https://j-chain\.net/duet(\?.*)?$
