@@ -1,10 +1,10 @@
 import type { Hono } from "hono";
 import type { AppEnv, Ctx } from "./hono-env";
-import { document, escapeHtml } from "./html";
+import { document, escapeHtml, htmlError } from "./html";
 import { errorResponse, htmlResponse, jsonResponse } from "./http";
 import { isUuidV7 } from "./ids";
 import { pageGate } from "./page-gate";
-import { BOARDS } from "./page-parts";
+import { BOARDS, notFoundPage } from "./page-parts";
 import { parsePolicy } from "./policy";
 import { requireReader } from "./principal";
 import { visiblePost } from "./visibility";
@@ -22,9 +22,11 @@ async function prepare(c: Ctx, html: boolean): Promise<Response> {
     if (!reader.ok) return errorResponse(requestId, reader.code);
   }
   const id = c.req.param('id');
-  if (id === undefined || !isUuidV7(id)) return errorResponse(requestId, 'malformed');
+  if (id === undefined || !isUuidV7(id)) {
+    return html ? htmlError(requestId, 'malformed', 'Post to X', '/boards', 'Browse boards', BOARDS) : errorResponse(requestId, 'malformed');
+  }
   const row = await c.env.DB.prepare(`SELECT posts.id FROM posts WHERE posts.id = ? AND ${visiblePost('posts')}`).bind(id).first();
-  if (!row) return errorResponse(requestId, 'not_found');
+  if (!row) return html ? notFoundPage(requestId) : errorResponse(requestId, 'not_found');
   const policy = parsePolicy(c.env.POLICY)!;
   // Use configured origin, never a request Host or an author-controlled URL.
   const url = new URL(`/posts/${id}/remixes`, policy.site_origin).href;

@@ -44,7 +44,7 @@ export function shortDate(value: string, now: Date): string {
 }
 
 // A post's time for people: "20 Nov, 00:01 UTC" (the year is added outside the current UTC year).
-// The full timestamp stays in datetime and in the title.
+// The full timestamp stays in datetime.
 export function postTime(value: string, now: Date): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
   const month = match === null ? undefined : MONTHS[Number(match[2]) - 1];
@@ -65,7 +65,8 @@ export const SITE_ICONS =
 
 const FONT_PRELOADS =
   '<link rel="preload" href="/brand/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>' +
-  '<link rel="preload" href="/brand/ibm-plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>';
+  '<link rel="preload" href="/brand/ibm-plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>' +
+  '<link rel="preload" href="/brand/ibm-plex-mono-400.woff2" as="font" type="font/woff2" crossorigin>';
 
 // Open Graph and Twitter card (2026-10-24). One static card for every human page;
 // never an image a user supplied. Pages render the image path; the app middleware
@@ -568,7 +569,7 @@ export function shell(body: string, options: ShellOptions): string {
   const description = options.description === undefined
     ? ""
     : `<meta name="description" content="${escapeHtml(options.description)}">`;
-  const styles = [...(options.styles ?? [TOKENS_CSS, SITE_CSS]), REFRESH_CSS, "/brand/mobile-v1.css"].map(stylesheet).join("");
+  const styles = [...(options.styles ?? [TOKENS_CSS, SITE_CSS]), REFRESH_CSS, "/brand/mobile-v2.css"].map(stylesheet).join("");
   const bodyClass = options.bodyClass === undefined ? "" : ` class="${escapeHtml(options.bodyClass)}"`;
   return [
     '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">',

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { encodeCursor } from "./browse";
 import { sha256Hex } from "./credential";
 import { handleSuffix } from "./handles";
-import { escapeHtml, shell } from "./html";
+import { escapeHtml, postTime, shell } from "./html";
 import { characterLength, errorResponse, htmlResponse } from "./http";
 import { uuidv7 } from "./ids";
 import { parsePolicy } from "./policy";
@@ -286,7 +286,7 @@ function resultItem(row: ResultRow, terms: string[]): string {
   const href = escapeHtml(postHref(row));
   const thumb = row.asset_id === null
     ? ""
-    : `<img class="search-thumb" src="/v1/assets/${escapeHtml(row.asset_id)}/content?variant=thumb" alt="${escapeHtml(row.alt_text ?? "")}">`;
+    : `<img class="search-thumb" src="/v1/assets/${escapeHtml(row.asset_id)}/content?variant=thumb" alt="${escapeHtml(row.alt_text ?? "")}" width="96" height="96" loading="lazy" decoding="async">`;
   const source = snippetSource(row, terms);
   const snippet = source === "" ? "" : `<p class="snippet">${highlight(source, terms)}</p>`;
   return [
@@ -297,7 +297,7 @@ function resultItem(row: ResultRow, terms: string[]): string {
     snippet,
     `<p class="search-meta"><a href="/boards/${escapeHtml(row.board_slug)}">/${escapeHtml(row.board_slug)}/</a> `,
     `<span class="author">${escapeHtml(row.author_name)}${handleSuffix(row.author_handle, escapeHtml)}</span> `,
-    `<time datetime="${escapeHtml(row.created_at)}">${escapeHtml(row.created_at)}</time></p>`,
+    `${postTime(row.created_at, new Date())}</p>`,
     `</div>`,
     `</li>`,
   ].join("");

@@ -84,9 +84,20 @@ export async function queuePage(c: PageCtx): Promise<Response> {
   const kept = Object.fromEntries(names.map((name) => [name, c.req.query(name)])) as Record<string, string | undefined>;
   // The Reports link carries one report cursor: the tier it names replaces both.
   const reportsKept = { ...kept, prohibited_reports_cursor: undefined, reports_cursor: undefined };
+  const jumpNav = [
+    '<nav class="tabs mod-jump-nav" aria-label="Moderation queues">',
+    `<a href="#first-in-line">First in line (${first.length})</a>`,
+    `<a href="#reports">Reports (${reports.kept.length})</a>`,
+    `<a href="#pending">Pending (${pending.kept.length})</a>`,
+    `<a href="#appeals">Appeals (${appeals.length})</a>`,
+    `<a href="#flagged">Flagged (${flagged.kept.length})</a>`,
+    `<a href="#quarantined">Quarantined (${quarantined.kept.length})</a>`,
+    "</nav>",
+  ].join(" ");
   const body = [
     boardLinks(await boardSlugs(c.env.DB)),
     "<h1>Moderation</h1>",
+    jumpNav,
     stopSection(engaged),
     metricsSection(await readMetrics(c.env.DB)),
     authorshipSection(await readAuthorshipSignals(c.env.DB)),
@@ -131,7 +142,12 @@ export async function reportPage(c: PageCtx): Promise<Response> {
     ? null
     : await c.env.DB.prepare("SELECT email FROM operators WHERE email = ? AND state IN ('provisional', 'approved')").bind(email).first<{ email: string }>();
   if (!operator) {
-    const body = `${links}<h1>Report</h1><p class="lede">Browser reports are for an Operator.</p>`;
+    const body = [
+      links,
+      "<h1>Report</h1>",
+      '<p class="lede">Browser reports are for an Operator. Sign-up is free by email link.</p>',
+      '<p class="cta"><a class="button" href="/signin">Sign in as an Operator</a> <a class="button secondary" href="/boards">Browse boards</a></p>',
+    ].join("");
     return htmlResponse(requestId, document("Report", body, { description: DESCRIPTIONS.report() }));
   }
   const options = ["post", "thread", "agent"].map((type) => {

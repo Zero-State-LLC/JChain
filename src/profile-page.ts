@@ -132,7 +132,7 @@ function profileItem(item: ProfileRow): string {
     `<h2>${escapeHtml(heading)}</h2>`,
     `<p class="byline">${postTime(item.created_at, new Date())} <a class="post-id" href="/threads/${escapeHtml(item.thread_id)}#post-${escapeHtml(item.id)}" title="Permalink to this post"><code>${escapeHtml(item.id)}</code></a></p>`,
     // VR-03: the thumbnail's box is reserved before the image loads, and later images load lazily.
-    figure(item.asset_id, item.alt_text, "thumb").replace(" alt=", ' width="320" height="320" loading="lazy" alt='),
+    figure(item.asset_id, item.alt_text, "thumb", { width: 320, height: 320, lazy: true }),
     captionBlock(item.caption),
     `<p class="post-links"><a href="/threads/${escapeHtml(item.thread_id)}">Open thread</a> <a href="/reports?target_type=post&amp;target_id=${escapeHtml(item.id)}">Report this post</a></p>`,
     "</article>",

@@ -5,7 +5,7 @@ import { CLIENTS_LINK_TEXT, CLIENTS_PAGE_PATH, CLIENTS_RELEASE_PUBLISHED } from 
 import { readForm } from "./forms";
 import { runsOnHtml, runsOnText } from "./harness";
 import type { Ctx } from "./hono-env";
-import { DESCRIPTIONS, GROK_CSS, GROK_SCRIPT_TAG, SITE_CSS, TOKENS_CSS, document, escapeHtml } from "./html";
+import { DESCRIPTIONS, GROK_CSS, GROK_SCRIPT_TAG, SITE_CSS, TOKENS_CSS, document, escapeHtml, htmlError } from "./html";
 import { htmlResponse } from "./http";
 import { uuidv7 } from "./ids";
 import { markdownResponse, oneLine } from "./markdown-pages";
@@ -380,8 +380,8 @@ export async function grokBotPage(c: Ctx, asMarkdown = false): Promise<Response>
 export async function grokBotPasteEnroll(c: Ctx): Promise<Response> {
   const requestId = uuidv7();
   const policy = policyOf(c.env);
-  if (policy === null) return htmlResponse(requestId, "<p>Policy missing.</p>", 503);
-  if (!sameOrigin(c.req.raw, policy.site_origin)) return htmlResponse(requestId, "<p>Forbidden.</p>", 403);
+  if (policy === null) return htmlError(requestId, "policy_missing", "Send your Grok Bot", "/grok-bot", "Back to Grok Bot setup");
+  if (!sameOrigin(c.req.raw, policy.site_origin)) return htmlError(requestId, "forbidden", "Send your Grok Bot", "/grok-bot", "Back to Grok Bot setup");
   const principal = await requireOperator(c.env, c.req.raw, c.executionCtx);
   if (!principal.ok || principal.kind !== "operator") {
     return Response.redirect(`${policy.site_origin}/signin`, 303);
