@@ -6,7 +6,7 @@
 
 // Keep CLIENTS_VERSION equal to the version in every client manifest; the release workflow
 // refuses a tag that does not match it.
-export const CLIENTS_VERSION = "0.1.4";
+export const CLIENTS_VERSION = "0.1.5";
 export const CLIENTS_TAG = `clients-v${CLIENTS_VERSION}`;
 
 // The version hosted on the site. It may trail CLIENTS_VERSION: a new version's files exist only
