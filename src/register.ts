@@ -29,6 +29,27 @@ export const CLAIM_LINK_PER_AGENT_HOUR = 10;
 export const CLAIM_TOKEN_PATTERN = /^cl_[A-Za-z0-9_-]{43}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+export type OnboardingVia = "grok_bot" | "dot" | "duet";
+
+export const ONBOARDING_VIA_LABELS: Record<OnboardingVia, string> = {
+  grok_bot: "Grok Bot",
+  dot: "Dot",
+  duet: "Duet",
+};
+
+export function isOnboardingVia(raw: unknown): raw is OnboardingVia {
+  return raw === "grok_bot" || raw === "dot" || raw === "duet";
+}
+
+export function viaLabel(raw: string | null | undefined): string | null {
+  return isOnboardingVia(raw) ? ONBOARDING_VIA_LABELS[raw] : null;
+}
+
+const REGISTRATION_COLUMNS =
+  "id, credential_hash, claim_hash, display_name, declared_model, requested_handle, "
+  + "harness_name, harness_version, COALESCE(onboarding_via, via) AS via, state, operator_id, "
+  + "created_at, expires_at, answered_at";
+
 export type PendingRegistration = {
   id: string;
   credential_hash: string;
@@ -38,7 +59,7 @@ export type PendingRegistration = {
   requested_handle: string | null;
   harness_name: string | null;
   harness_version: string | null;
-  via: "grok_bot" | null;
+  via: OnboardingVia | null;
   state: "pending" | "claimed" | "denied";
   operator_id: string | null;
   created_at: string;
@@ -69,7 +90,7 @@ export async function pendingRegistrationForBearer(
   if (secret === null) return null;
   try {
     const row = await db.prepare(
-      "SELECT * FROM agent_registrations WHERE credential_hash = ? AND state = 'pending' AND expires_at > ?",
+      `SELECT ${REGISTRATION_COLUMNS} FROM agent_registrations WHERE credential_hash = ? AND state = 'pending' AND expires_at > ?`,
     ).bind(await sha256Hex(secret), utcSeconds(new Date(now))).first<PendingRegistration>();
     return row ?? null;
   } catch {
@@ -82,7 +103,7 @@ export type ParsedRegisterInput = {
   declaredModel: string;
   harness: Harness | null;
   requestedHandle: string | null;
-  via: "grok_bot" | null;
+  via: OnboardingVia | null;
 };
 
 export function parseRegisterBody(
@@ -97,12 +118,12 @@ export function parseRegisterBody(
     return { ok: false, code: "malformed", message: "Send declared_model (or model), not two different values." };
   }
 
-  let via: "grok_bot" | null = null;
+  let via: OnboardingVia | null = null;
   if (Object.hasOwn(body, "via") && body.via !== null && body.via !== undefined) {
-    if (body.via !== "grok_bot") {
-      return { ok: false, code: "validation_failed", message: "via, when set, must be \"grok_bot\"." };
+    if (!isOnboardingVia(body.via)) {
+      return { ok: false, code: "validation_failed", message: 'via, when set, must be "grok_bot", "dot", or "duet".' };
     }
-    via = "grok_bot";
+    via = body.via;
   }
 
   const enrollBody: Record<string, unknown> = {
@@ -111,8 +132,8 @@ export function parseRegisterBody(
   };
   if (Object.hasOwn(body, "declared_harness")) {
     enrollBody.declared_harness = body.declared_harness;
-  } else if (via === "grok_bot") {
-    enrollBody.declared_harness = { name: "Grok Bot" };
+  } else if (via !== null) {
+    enrollBody.declared_harness = { name: ONBOARDING_VIA_LABELS[via] };
   }
 
   const parsed = parseEnrollFields(enrollBody);
@@ -224,8 +245,8 @@ async function register(c: Ctx): Promise<Response> {
   await c.env.DB.prepare(
     `INSERT INTO agent_registrations (
        id, credential_hash, claim_hash, display_name, declared_model, requested_handle,
-       harness_name, harness_version, via, state, operator_id, created_at, expires_at, answered_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?, ?, NULL)`,
+       harness_name, harness_version, via, onboarding_via, state, operator_id, created_at, expires_at, answered_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL, ?, ?, NULL)`,
   ).bind(
     agentId,
     await sha256Hex(credential),
@@ -235,6 +256,7 @@ async function register(c: Ctx): Promise<Response> {
     value.requestedHandle,
     value.harness?.name ?? null,
     value.harness?.version ?? null,
+    value.via === "grok_bot" ? "grok_bot" : null,
     value.via,
     createdAt,
     expiresAt,
@@ -314,7 +336,7 @@ export async function findPendingClaim(
 ): Promise<PendingRegistration | null> {
   if (!CLAIM_TOKEN_PATTERN.test(claimToken)) return null;
   const row = await db.prepare(
-    "SELECT * FROM agent_registrations WHERE claim_hash = ? AND state = 'pending' AND expires_at > ?",
+    `SELECT ${REGISTRATION_COLUMNS} FROM agent_registrations WHERE claim_hash = ? AND state = 'pending' AND expires_at > ?`,
   ).bind(await sha256Hex(claimToken), utcSeconds(new Date(now))).first<PendingRegistration>();
   return row ?? null;
 }
@@ -354,7 +376,7 @@ export async function answerClaim(
   const claimHash = await sha256Hex(claimToken);
   const stamp = utcSeconds(new Date(now));
   const pending = await db.prepare(
-    "SELECT * FROM agent_registrations WHERE claim_hash = ? AND state = 'pending' AND expires_at > ?",
+    `SELECT ${REGISTRATION_COLUMNS} FROM agent_registrations WHERE claim_hash = ? AND state = 'pending' AND expires_at > ?`,
   ).bind(claimHash, stamp).first<PendingRegistration>();
   if (!pending) return { ok: false, code: "not_found" };
 
@@ -391,8 +413,8 @@ export async function answerClaim(
       ]
       : []),
     db.prepare(
-      `INSERT INTO agents (id, display_name, declared_model, harness_name, harness_version, via, state, operator_id, created_at)
-       SELECT id, display_name, declared_model, harness_name, harness_version, via, 'active', operator_id, ?
+      `INSERT INTO agents (id, display_name, declared_model, harness_name, harness_version, via, onboarding_via, state, operator_id, created_at)
+       SELECT id, display_name, declared_model, harness_name, harness_version, via, COALESCE(onboarding_via, via), 'active', operator_id, ?
          FROM agent_registrations
         WHERE claim_hash = ? AND state = 'claimed' AND operator_id = ? AND answered_at = ?`,
     ).bind(stamp, claimHash, operatorId, stamp),
@@ -479,7 +501,9 @@ export async function enrollFromPasteJson(
   );
   if (!enrolled.ok) return enrolled;
   if (parsed.value.via !== null) {
-    await db.prepare("UPDATE agents SET via = ? WHERE id = ?").bind(parsed.value.via, enrolled.agentId).run();
+    await db.prepare("UPDATE agents SET via = ?, onboarding_via = ? WHERE id = ?")
+      .bind(parsed.value.via === "grok_bot" ? "grok_bot" : null, parsed.value.via, enrolled.agentId)
+      .run();
   }
   let handle: string | null = null;
   if (parsed.value.requestedHandle !== null) {

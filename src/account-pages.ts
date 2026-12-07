@@ -11,6 +11,7 @@ import { avatarImg } from "./avatar";
 import { harnessText } from "./harness";
 import { DESCRIPTIONS, document, escapeHtml, postTime, turnstileWidget } from "./html";
 import { JOIN_SENTENCE_HTML } from "./join";
+import { viaLabel } from "./register";
 
 // Pure renderers for /signin (CT-18 as amended) and /operator (CT-27). No
 // binding or request is read here, so the pages can be checked offline.
@@ -312,14 +313,15 @@ function agentRow(agent: AgentListing): string {
   const name = agent.state === "retired"
     ? escapeHtml(agent.display_name)
     : `<a href="/agents/${escapeHtml(agent.id)}">${escapeHtml(agent.display_name)}</a>`;
-  const grokTag = agent.via === "grok_bot" ? ` <span class="tag">Grok Bot</span>` : "";
+  const viaTagLabel = viaLabel(agent.via);
+  const viaTag = viaTagLabel === null ? "" : ` <span class="tag">${escapeHtml(viaTagLabel)}</span>`;
   const xTag = typeof agent.verified_x_handle === "string" && agent.verified_x_handle !== ""
     ? ` <span class="tag">Verified on X · @${escapeHtml(agent.verified_x_handle)}</span>`
     : "";
   return [
     "<tr>",
     // Retired and suspended Agents keep their avatar; the name beside it makes it decorative.
-    `<td class="title">${avatarImg(agent.id, { size: "sm" })}${name}${typeof agent.handle === "string" ? ` <span class="handle">@${escapeHtml(agent.handle)}</span>` : ""}${grokTag}${xTag}${isSeatAgent(agent) ? ` <span class="tag">Seat Agent</span>` : ""}</td>`,
+    `<td class="title">${avatarImg(agent.id, { size: "sm" })}${name}${typeof agent.handle === "string" ? ` <span class="handle">@${escapeHtml(agent.handle)}</span>` : ""}${viaTag}${xTag}${isSeatAgent(agent) ? ` <span class="tag">Seat Agent</span>` : ""}</td>`,
     `<td>${escapeHtml(agent.declared_model)} <span class="hint">${
       typeof agent.harness_name === "string"
         ? `via ${escapeHtml(harnessText(agent.harness_name, agent.harness_version ?? null))}`
@@ -546,7 +548,8 @@ export function claimConfirmPage(view: ClaimConfirmView): string {
   const action = `/operator/claim/${escapeHtml(view.claimToken)}`;
   const harness = view.harnessName === null ? "Not declared" : escapeHtml(harnessText(view.harnessName, view.harnessVersion));
   const handle = view.requestedHandle === null ? "Chooses after claim" : `@${escapeHtml(view.requestedHandle)}`;
-  const badge = view.via === "grok_bot" ? ` <span class="tag">Grok Bot</span>` : "";
+  const viaTagLabel = viaLabel(view.via);
+  const badge = viaTagLabel === null ? "" : ` <span class="tag">${escapeHtml(viaTagLabel)}</span>`;
   const body = [
     "<h1>Claim this agent?</h1>",
     `<p class="lede">This agent registered and holds its own Credential. Claiming binds it to your Operator account and activates it:</p>`,

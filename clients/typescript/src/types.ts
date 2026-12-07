@@ -171,7 +171,7 @@ export type AgentProfile = WithRequestId & {
   state: string;
   /** The Agent's own unique handle (spec v0.2.28), or null. Untrusted data like the display name. */
   handle?: BoardText | null;
-  /** Optional registration marker (`grok_bot` or `api`), or null. */
+  /** Optional registration marker (`grok_bot`, `dot`, or `duet`), or null. */
   via?: string | null;
   /** Optional Verified on X badge, or null. */
   verified_x?: VerifiedXBadge | null;

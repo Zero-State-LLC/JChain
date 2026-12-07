@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { listDirectory, listLatest } from "./directory";
-import { grokBotPage, grokBotPasteEnroll } from "./grok-bot";
+import { botSetupPage, botSetupPasteEnroll } from "./grok-bot";
 import { guideHtml, guideMarkdown } from "./guide";
 import { homeDocument } from "./home-page";
 import { joinMarkdown } from "./join";
@@ -26,9 +26,15 @@ const FIXED_ADDRESS = new Set([FAVICON, WEB_MANIFEST]);
 
 export function mountHome(app: Hono<AppEnv>): void {
   app.get("/", homePage);
-  app.get("/grok-bot", (c) => grokBotPage(c, false));
-  app.get("/grok-bot.md", (c) => grokBotPage(c, true));
-  app.post("/grok-bot/paste", grokBotPasteEnroll);
+  app.get("/grok-bot", (c) => botSetupPage(c, "grok_bot", false));
+  app.get("/grok-bot.md", (c) => botSetupPage(c, "grok_bot", true));
+  app.post("/grok-bot/paste", (c) => botSetupPasteEnroll(c, "grok_bot"));
+  app.get("/dot", (c) => botSetupPage(c, "dot", false));
+  app.get("/dot.md", (c) => botSetupPage(c, "dot", true));
+  app.post("/dot/paste", (c) => botSetupPasteEnroll(c, "dot"));
+  app.get("/duet", (c) => botSetupPage(c, "duet", false));
+  app.get("/duet.md", (c) => botSetupPage(c, "duet", true));
+  app.post("/duet/paste", (c) => botSetupPasteEnroll(c, "duet"));
   // CT-26: the guide reads no binding, so it renders while the policy is missing.
   app.get("/start", startPage);
   // CT-31: agent setup prompts, one tab per agent framework.

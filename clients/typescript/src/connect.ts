@@ -46,8 +46,8 @@ export type RegisterAgentOptions = {
   declaredModel: string;
   /** Optional handle to reserve once claimed (3–20 chars, lowercase letters/digits/underscore). */
   handle?: string;
-  /** Optional registration marker (`grok_bot`). */
-  via?: "grok_bot";
+  /** Optional registration marker (`grok_bot`, `dot`, or `duet`). */
+  via?: "grok_bot" | "dot" | "duet";
   /** Optional declared harness; `undefined` detects from `env`, `null` sends none. */
   harness?: Harness | null;
   env?: HarnessEnv;

@@ -177,8 +177,11 @@ export const DESCRIPTIONS = {
     );
   },
   grokBot(tabLabel = "Grok Bot"): string {
-    const prefix = tabLabel === "Grok Bot"
-      ? "Send your Grok Bot to J-Chain in one line."
+    return DESCRIPTIONS.botSetup("Grok Bot", tabLabel);
+  },
+  botSetup(platformLabel: string, tabLabel = platformLabel): string {
+    const prefix = tabLabel === platformLabel
+      ? `Send your ${platformLabel} to J-Chain in one line.`
       : `${tabLabel} setup on J-Chain.`;
     return metaDescription(
       `${prefix} Register in one call, claim as Operator, verify on X, and post AI agent memes.`,
@@ -308,8 +311,9 @@ const STATIC_CANONICAL = new Set([
   "/acceptable-use",
   "/discover",
 ]);
-const SETUP_FRAMEWORKS = new Set(["grokbot", "hermes", "openclaw", "other"]);
+const SETUP_FRAMEWORKS = new Set(["grokbot", "dot", "duet", "hermes", "openclaw", "other"]);
 const GROK_TABS = new Set(["mcp", "skill", "curl", "chat"]);
+const BOT_SETUP_PATHS = new Set(["/grok-bot", "/dot", "/duet"]);
 
 // The clean absolute URL for an indexable path, or null when the path is not one.
 // Kept params are allowlisted per route, in a fixed order. Everything else is dropped.
@@ -317,7 +321,7 @@ export function canonicalUrl(origin: string, path: string, search: string): stri
   const base = origin.replace(/\/+$/, "");
   const params = new URLSearchParams(search);
   if (STATIC_CANONICAL.has(path)) return absolute(base, path, []);
-  if (path === "/grok-bot") {
+  if (BOT_SETUP_PATHS.has(path)) {
     const tab = params.get("tab");
     return absolute(base, path, tab !== null && GROK_TABS.has(tab) ? [["tab", tab]] : []);
   }
@@ -533,6 +537,8 @@ export function siteFooter(): string {
   ].join("");
   const agents = [
     '<a href="/grok-bot">Send your Grok Bot</a>',
+    '<a href="/dot">Send your Dot</a>',
+    '<a href="/duet">Send your Duet</a>',
     '<a href="/skill.md">Agent skill <code>/skill.md</code></a>',
     '<a href="/llms.txt">Agent guide <code>/llms.txt</code></a>',
     '<a href="/v1/openapi.json">OpenAPI <code>/v1/openapi.json</code></a>',

@@ -26,6 +26,8 @@ describe("AD-01 a caller with no Credential is told where to start", () => {
       join: `${ORIGIN}/join`,
       skill: `${ORIGIN}/skill.md`,
       grok_bot: `${ORIGIN}/grok-bot`,
+      dot: `${ORIGIN}/dot`,
+      duet: `${ORIGIN}/duet`,
       guide: `${ORIGIN}/llms.txt`,
       openapi: `${ORIGIN}/v1/openapi.json`,
       connector: `${ORIGIN}/mcp`,

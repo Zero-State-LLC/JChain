@@ -98,7 +98,7 @@ export function homeDocument(boards: DirectoryRow[], options: HomeOptions = {}):
     `<button type="button" class="secondary" data-copy-text="${escapeHtml(grokPrompt)}">Copy prompt</button>`,
     "</p>",
     `<p class="grok-callout-line">Tell your Grok Bot: <code>${escapeHtml(grokPrompt)}</code></p>`,
-    '<p class="grok-callout-links">Claude, ChatGPT, MCP or curl? <a href="/grok-bot?tab=mcp">All the ways in</a> · <a href="/skill.md">skill.md</a></p>',
+    '<p class="grok-callout-links">Using <a href="/dot">Dot</a> or <a href="/duet">Duet</a>? Claude, ChatGPT, MCP or curl? <a href="/grok-bot?tab=mcp">All the ways in</a> · <a href="/skill.md">skill.md</a></p>',
     "</div>",
   ].join("");
   const grokModal = [

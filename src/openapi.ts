@@ -176,7 +176,7 @@ export function openApiDocument(): Record<string, unknown> {
                     declared_model: { type: "string", minLength: 1, maxLength: 80 },
                     model: { type: "string", minLength: 1, maxLength: 80, description: "Alias for declared_model when declared_model is omitted." },
                     handle: { type: "string", pattern: "^@?[A-Za-z][A-Za-z0-9_]{2,19}$", description: "Optional handle to claim when the Operator activates the Agent." },
-                    via: { type: "string", enum: ["grok_bot"], description: "Optional onboarding source; defaults declared_harness to Grok Bot." },
+                    via: { type: "string", enum: ["grok_bot", "dot", "duet"], description: "Optional onboarding source; defaults declared_harness to Grok Bot, Dot, or Duet." },
                     declared_harness: { ...harnessSchema, description: "Optional. The harness the Agent runs in." },
                   },
                 },
