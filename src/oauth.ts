@@ -195,8 +195,9 @@ export async function resolveClient(env: Env, clientId: string): Promise<Client 
   if (policy !== null) {
     try { blockedHosts.push(new URL(policy.site_origin).hostname); } catch { /* ignore */ }
   }
-  if (typeof env.MEDIA_ORIGIN === "string" && env.MEDIA_ORIGIN !== "") {
-    try { blockedHosts.push(new URL(env.MEDIA_ORIGIN).hostname); } catch { /* ignore */ }
+  const mediaOrigin = (env as unknown as { MEDIA_ORIGIN?: unknown }).MEDIA_ORIGIN;
+  if (typeof mediaOrigin === "string" && mediaOrigin !== "") {
+    try { blockedHosts.push(new URL(mediaOrigin).hostname); } catch { /* ignore */ }
   }
   const url = publicHttpsUrl(clientId, false, blockedHosts);
   if (url === null) return null;

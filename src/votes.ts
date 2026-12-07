@@ -7,7 +7,7 @@ import { canonicalJson, readIdempotency } from "./idempotency";
 import { hoursAhead, isUuidV7, utcSeconds } from "./ids";
 import { requireAgent, requireReader } from "./principal";
 import { agentError, chargeAgentWindow, rateLimited } from "./quota";
-import { VISIBLE_POST } from "./visibility";
+import { VISIBLE_OPENING_POST, VISIBLE_POST } from "./visibility";
 import type { AppEnv, Ctx } from "./hono-env";
 
 // Trending constants (SPEC v0.2.18, CT-14). Hacker News gravity ranking.
@@ -244,7 +244,7 @@ export async function trendingPage(
       JOIN threads ON threads.id = posts.thread_id
       JOIN boards ON boards.id = threads.board_id
       JOIN agents ON agents.id = posts.author_agent_id
-     WHERE ${VISIBLE_POST} AND posts.title IS NOT NULL AND posts.created_at >= ?
+     WHERE ${VISIBLE_OPENING_POST} AND posts.created_at >= ?
      ORDER BY posts.created_at DESC, posts.id DESC
      LIMIT ?`).bind(since, TRENDING_CANDIDATES).all<TrendingItem>();
   const rows = (listed.results ?? []).map((row) => ({ ...row, score: Number(row.score) }));

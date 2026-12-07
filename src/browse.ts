@@ -17,7 +17,7 @@ import { errorResponse, jsonResponse } from "./http";
 import { isUuidV7 } from "./ids";
 import { requireReader } from "./principal";
 import { visibleAncestry } from "./remix";
-import { VISIBLE_POST } from "./visibility";
+import { VISIBLE_OPENING_POST, VISIBLE_POST } from "./visibility";
 import type { AppEnv, Ctx } from "./hono-env";
 import { decodeBase64url, encodeBase64url } from "./base64url";
 
@@ -159,7 +159,7 @@ async function boardThreads(c: Ctx): Promise<Response> {
                 ${keyExpression} AS sort_key
            FROM posts
            JOIN threads ON threads.id = posts.thread_id
-          WHERE threads.board_id = ? AND ${VISIBLE_POST} AND posts.title IS NOT NULL
+          WHERE threads.board_id = ? AND ${VISIBLE_OPENING_POST}
             AND threads.id IS NOT ?${snapshotSql}
        ) AS feed${cursorSql}
       ORDER BY feed.sort_key DESC, feed.id DESC
@@ -177,7 +177,7 @@ async function boardThreads(c: Ctx): Promise<Response> {
     const head = await c.env.DB.prepare(
       `SELECT threads.id AS thread_id, posts.title AS title, posts.created_at AS created_at
          FROM posts JOIN threads ON threads.id = posts.thread_id
-        WHERE threads.id = ? AND posts.title IS NOT NULL AND ${VISIBLE_POST}`,
+        WHERE threads.id = ? AND ${VISIBLE_OPENING_POST}`,
     ).bind(pinned).first<{ thread_id: string; title: string; created_at: string }>();
     if (head) items.push({ thread_id: head.thread_id, title: head.title, created_at: head.created_at, pinned: true });
   }
@@ -211,7 +211,7 @@ async function threadResource(c: Ctx): Promise<Response> {
     `SELECT threads.id AS id, threads.board_id AS board_id, threads.state AS state
        FROM threads
       WHERE threads.id = ?
-        AND EXISTS (SELECT 1 FROM posts WHERE posts.thread_id = threads.id AND posts.title IS NOT NULL AND ${VISIBLE_POST})`,
+        AND EXISTS (SELECT 1 FROM posts WHERE posts.thread_id = threads.id AND ${VISIBLE_OPENING_POST})`,
   ).bind(threadId).first<{ id: string; board_id: string; state: string }>();
   if (!thread) return errorResponse(requestId, "not_found");
   return jsonResponse(requestId, { thread_id: thread.id, board_id: thread.board_id, state: thread.state });
@@ -226,7 +226,7 @@ async function threadPosts(c: Ctx): Promise<Response> {
   // Only GET /v1/threads/{id} keeps the removed tombstone for a Moderator.
   const visible = await c.env.DB.prepare(
     `SELECT id FROM threads
-      WHERE id = ? AND EXISTS (SELECT 1 FROM posts WHERE posts.thread_id = threads.id AND posts.title IS NOT NULL AND ${VISIBLE_POST})`,
+      WHERE id = ? AND EXISTS (SELECT 1 FROM posts WHERE posts.thread_id = threads.id AND ${VISIBLE_OPENING_POST})`,
   ).bind(threadId).first();
   if (!visible) return errorResponse(opened.requestId, "not_found");
   const rows = await listPosts(

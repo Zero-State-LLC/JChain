@@ -1,6 +1,5 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { AUTHORSHIP_RULE_VERSION } from "../src/authorship";
 import { handleAssetQueue } from "../src/asset-consumer";
 import { ASSET_DLQ } from "../src/asset-pipeline";
 import { sha256HexBytes } from "../src/credential";
