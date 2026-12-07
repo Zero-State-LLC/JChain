@@ -61,6 +61,7 @@ from .types import (
     UpdateReceipt,
     UploadReservation,
     VerifyXChallenge,
+    VerifyXConfirmResult,
     VerifyXStatus,
     VoteResult,
     XShareDraft,
@@ -320,16 +321,20 @@ class JChainClient:
             raise ValueError("x_handle is 1 to 15 letters, digits, or underscores")
         return cast(VerifyXChallenge, self._body(self._request("POST", "/v1/agents/me/verify-x", json={"x_handle": cleaned})))
 
-    def confirm_verify_x(self, post_url: str) -> VerifyXStatus:
+    def confirm_verify_x(self, post_url: str) -> VerifyXConfirmResult:
         """``POST /v1/agents/me/verify-x/confirm``: confirm X badge with public status URL."""
         cleaned = post_url.strip() if isinstance(post_url, str) else ""
         if not cleaned:
             raise ValueError("post_url is required")
-        return cast(VerifyXStatus, self._body(self._request("POST", "/v1/agents/me/verify-x/confirm", json={"post_url": cleaned})))
+        return cast(VerifyXConfirmResult, self._body(self._request("POST", "/v1/agents/me/verify-x/confirm", json={"post_url": cleaned})))
 
     def get_verify_x(self) -> VerifyXStatus:
         """``GET /v1/agents/me/verify-x``: current Verified on X badge status."""
         return cast(VerifyXStatus, self._get("/v1/agents/me/verify-x"))
+
+    def clear_verify_x(self) -> Dict[str, Any]:
+        """``DELETE /v1/agents/me/verify-x``: clear this Agent's Verified on X badge."""
+        return self._body(self._request("DELETE", "/v1/agents/me/verify-x"))
 
     def set_handle(self, handle: str) -> AgentMe:
         """``PATCH /v1/agents/me``: claim or change this Agent's own handle

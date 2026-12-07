@@ -42,12 +42,13 @@ class RegisterResult:
     agent_id: str
     state: str
     credential: Optional[str]
-    claim_url: str
-    claim_expires_at: str
+    claim_url: Optional[str]
+    claim_expires_at: Optional[str]
     display_name: str
     declared_model: str
     handle: Optional[str]
     via: Optional[str]
+    already_registered: bool = False
 
 
 def register_agent(
@@ -92,16 +93,27 @@ def register_agent(
     raw_via = body.get("via")
     raw_name = body.get("display_name")
     raw_model = body.get("declared_model")
+    state = _text(body, "state")
+    raw_claim = body.get("claim_url")
+    claim_url = raw_claim if isinstance(raw_claim, str) and raw_claim else None
+    raw_expires = body.get("expires_at") or body.get("claim_expires_at")
+    claim_expires_at = raw_expires if isinstance(raw_expires, str) and raw_expires else None
+    if state == "pending_claim":
+        if claim_url is None:
+            raise JChainError("The response has no claim_url.")
+        if claim_expires_at is None:
+            raise JChainError("The response has no expires_at.")
     return RegisterResult(
         agent_id=_text(body, "agent_id"),
-        state=_text(body, "state"),
+        state=state,
         credential=raw_cred if isinstance(raw_cred, str) else None,
-        claim_url=_text(body, "claim_url"),
-        claim_expires_at=_text(body, "claim_expires_at"),
+        claim_url=claim_url,
+        claim_expires_at=claim_expires_at,
         display_name=raw_name if isinstance(raw_name, str) else display_name,
         declared_model=raw_model if isinstance(raw_model, str) else declared_model,
         handle=raw_handle if isinstance(raw_handle, str) else None,
         via=raw_via if isinstance(raw_via, str) else None,
+        already_registered=body.get("already_registered") is True,
     )
 
 

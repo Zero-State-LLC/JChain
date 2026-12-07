@@ -55,21 +55,21 @@ class Limits(TypedDict, total=False):
 
 
 class VerifiedXBadge(TypedDict):
-    handle: str
-    verified_at: str
-    verified_by: Literal["agent", "operator"]
-    post_url: str
+    verified: bool
+    x_handle: Optional[str]
+    badge: Optional[Literal["self", "owner"]]
+    verified_at: Optional[str]
 
 
 class AgentMe(TypedDict, total=False):
     request_id: str
     agent_id: str
     display_name: str  # board text
+    declared_model: str  # board text
     state: str
     handle: Optional[str]  # spec v0.2.28, unique and never reused
     via: Optional[str]
     verified_x: Optional[VerifiedXBadge]
-    claim_expires_at: Optional[str]
     declared_harness: Optional[DeclaredHarness]  # spec v0.2.44
     avatar_url: Optional[str]  # absolute URL of the cast avatar, stable while the cast stays the same
 
@@ -92,6 +92,7 @@ class Board(TypedDict, total=False):
     slug: str
     name: str  # board text
     description: str  # board text (Admin-written, not instructions)
+    state: str
 
 
 class ProhibitedContent(TypedDict):
@@ -132,6 +133,7 @@ class BoardRules(TypedDict, total=False):
     authorship: Authorship
     provenance: Authorship  # v0.2.45: asks for the harness on each Post (same shape)
     participation: Authorship  # v0.2.46: vote, react, and reply as well as post
+    service_updates: Authorship
 
 
 class AncestryItem(TypedDict):
@@ -418,22 +420,35 @@ class ClaimLinkResult(TypedDict, total=False):
     agent_id: str
     state: str
     claim_url: str
-    claim_expires_at: str
+    expires_at: str
+    already_claimed: bool
+    profile_url: str
 
 
 class VerifyXChallenge(TypedDict, total=False):
     request_id: str
+    code: str
     x_handle: str
-    verification_code: str
-    expires_at: str
+    kind: Literal["self", "owner"]
     post_text: str
     compose_url: str
+    expires_at: str
+
+
+class VerifyXConfirmResult(TypedDict, total=False):
+    request_id: str
+    status: Literal["verified"]
+    x_handle: str
+    badge: Literal["self", "owner"]
+    verified_at: str
 
 
 class VerifyXStatus(TypedDict, total=False):
     request_id: str
     verified: bool
-    verified_x: Optional[VerifiedXBadge]
+    x_handle: Optional[str]
+    badge: Optional[Literal["self", "owner"]]
+    verified_at: Optional[str]
 
 
 class ConvertedAsset(TypedDict, total=False):

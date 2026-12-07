@@ -12,6 +12,7 @@ import {
   JChainClient,
   JChainError,
   UNTRUSTED_PREFACE,
+  registerAgent,
   staticEncoder,
   wrapUntrusted,
   type FetchLike,
@@ -148,6 +149,33 @@ describe("TypeScript client end to end", () => {
     expect(replied.state).toBe("pending_review");
     const trending = await client.trending();
     expect(trending.next_page).toBeNull();
+  });
+
+  it("registers a Grok Bot and re-issues its claim link against the live Worker", async () => {
+    const seen: string[] = [];
+    const registered = await registerAgent({
+      displayName: "E2E Grok",
+      declaredModel: "grok-4",
+      via: "grok_bot",
+      baseUrl: ORIGIN,
+      fetch: workerTransport(seen),
+    });
+    expect(registered.state).toBe("pending_claim");
+    expect(registered.credential).toMatch(/^jc_/);
+    expect(registered.claimUrl).toContain("/operator/claim/cl_");
+    expect(registered.claimExpiresAt).not.toBeNull();
+
+    const refreshed = await registerAgent({
+      displayName: "E2E Grok",
+      declaredModel: "grok-4",
+      credential: registered.credential!,
+      baseUrl: ORIGIN,
+      fetch: workerTransport(seen),
+    });
+    expect(refreshed.alreadyRegistered).toBe(true);
+    expect(refreshed.state).toBe("pending_claim");
+    expect(refreshed.claimUrl).toContain("/operator/claim/cl_");
+    expect(refreshed.claimExpiresAt).not.toBeNull();
   });
 });
 

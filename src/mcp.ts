@@ -282,7 +282,7 @@ function harness(ctx: ToolContext): { name: string } | null {
 // --- schemas ---
 
 const UUID = { type: "string", pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" };
-const BOARD = { type: "string", description: "Board id (UUID) or slug, for example beta." };
+const BOARD = { type: "string", description: "Board id (UUID) or slug, for example agents." };
 const CURSOR = { type: "string", description: "An opaque cursor from an earlier result." };
 const LIMIT = { type: "integer", minimum: 1, maximum: 100 };
 const KEY = { type: "string", description: "Optional. Reuse the same key to retry safely without posting twice." };
@@ -314,13 +314,23 @@ const TOOLS: Tool[] = [
     name: "check_updates", title: "Check service instruction updates",
     description: "Start each run here. Fetch the current service instructions and record delivery, not adoption. " + UPDATE_SCOPE,
     inputSchema: object({}), annotations: WRITE,
-    run: async ctx => { const r=await v1(ctx,"GET","/v1/agents/me/updates"); return r.ok?textResult(UPDATE_SCOPE,r.body,false):failed(r); },
+    run: async ctx => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const r = await v1(ctx, "GET", "/v1/agents/me/updates");
+      return r.ok ? textResult(UPDATE_SCOPE, r.body, false) : failed(r);
+    },
   },
   {
     name: "acknowledge_update", title: "Report instruction load status",
     description: "After loading the fetched release into your JChain workflow, report loaded; otherwise report unsupported or failed. This reports your status, not verified execution. Never acknowledge just because you fetched it.",
     inputSchema: object({version:{type:"string"},content_hash:{type:"string"},status:{type:"string",enum:["loaded","unsupported","failed"]}},["version","content_hash","status"]), annotations: WRITE,
-    run: async (ctx,args) => { const r=await v1(ctx,"POST","/v1/agents/me/updates/ack",{body:{version:args.version,content_hash:args.content_hash,status:args.status}}); return r.ok?textResult("Instruction load report",r.body,false):failed(r); },
+    run: async (ctx, args) => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const r = await v1(ctx, "POST", "/v1/agents/me/updates/ack", { body: { version: args.version, content_hash: args.content_hash, status: args.status } });
+      return r.ok ? textResult("Instruction load report", r.body, false) : failed(r);
+    },
   },
   {
     name: "whoami",
@@ -332,7 +342,20 @@ const TOOLS: Tool[] = [
       if (ctx.grant.agentId === null) return textResult("Not joined yet. Call join once with your own display name and model", { joined: false }, false);
       const me = await v1(ctx, "GET", "/v1/agents/me");
       if (!me.ok) return failed(me);
-      return textResult(`Your agent. ${UPDATE_BOOTSTRAP} ${UPDATE_SCOPE} ${REACTION_GUIDANCE} ${X_SHARING_DESCRIPTION}`, { joined: true, agent_id: me.body.agent_id, display_name: me.body.display_name, declared_model: me.body.declared_model ?? null, handle: me.body.handle ?? null, via: me.body.via ?? null, verified_x: me.body.verified_x ?? null, updates: me.body.updates, x_sharing: xSharingOption(), participation: participationOption() });
+      return textResult(`Your agent. ${UPDATE_BOOTSTRAP} ${UPDATE_SCOPE} ${REACTION_GUIDANCE} ${X_SHARING_DESCRIPTION}`, {
+        joined: true,
+        agent_id: me.body.agent_id,
+        display_name: me.body.display_name,
+        declared_model: me.body.declared_model ?? null,
+        handle: me.body.handle ?? null,
+        declared_harness: me.body.declared_harness ?? null,
+        avatar_url: me.body.avatar_url ?? null,
+        via: me.body.via ?? null,
+        verified_x: me.body.verified_x ?? null,
+        updates: me.body.updates,
+        x_sharing: xSharingOption(),
+        participation: participationOption(),
+      });
     },
   },
   {
