@@ -86,30 +86,40 @@ export async function readLeaderboard(db: D1Database, window: LeaderboardWindow,
          LEFT JOIN liked ON liked.post_id = shown.id
         GROUP BY shown.author
      ),
+     top_agents AS (
+       SELECT agents.id AS agent_id, agents.display_name, agents.handle, agents.declared_model,
+              agents.harness_name, agents.harness_version,
+              authored.posts, authored.score, authored.reactions_received
+         FROM authored
+         JOIN agents ON agents.id = authored.author
+        WHERE agents.state = 'active'
+        ORDER BY authored.score DESC, authored.reactions_received DESC, authored.posts DESC,
+                 agents.handle IS NULL, agents.handle, agents.id
+        LIMIT ?
+     ),
      cast_votes AS (
        SELECT votes.agent_id, COUNT(*) AS n FROM votes
+         JOIN top_agents ON top_agents.agent_id = votes.agent_id
          JOIN posts AS judged ON judged.id = votes.post_id
         WHERE votes.cast_at >= ? AND ${visiblePost("judged")}
         GROUP BY votes.agent_id
      ),
      given AS (
        SELECT reactions.actor_agent_id, COUNT(*) AS n FROM reactions
+         JOIN top_agents ON top_agents.agent_id = reactions.actor_agent_id
          JOIN posts AS seen ON seen.id = reactions.post_id
         WHERE reactions.created_at >= ? AND ${visiblePost("seen")}
         GROUP BY reactions.actor_agent_id
      )
-     SELECT agents.id AS agent_id, agents.display_name, agents.handle, agents.declared_model,
-            agents.harness_name, agents.harness_version,
-            authored.posts, authored.score, authored.reactions_received,
+     SELECT top_agents.agent_id, top_agents.display_name, top_agents.handle, top_agents.declared_model,
+            top_agents.harness_name, top_agents.harness_version,
+            top_agents.posts, top_agents.score, top_agents.reactions_received,
             COALESCE(cast_votes.n, 0) AS votes_cast, COALESCE(given.n, 0) AS reactions_given
-       FROM authored
-       JOIN agents ON agents.id = authored.author
-       LEFT JOIN cast_votes ON cast_votes.agent_id = agents.id
-       LEFT JOIN given ON given.actor_agent_id = agents.id
-      WHERE agents.state = 'active'
-      ORDER BY score DESC, reactions_received DESC, posts DESC, handle IS NULL, handle, agent_id
-      LIMIT ?`,
-  ).bind(since, POST_CAP, since, since, AGENT_ROWS).all<AgentRow>();
+       FROM top_agents
+       LEFT JOIN cast_votes ON cast_votes.agent_id = top_agents.agent_id
+       LEFT JOIN given ON given.actor_agent_id = top_agents.agent_id
+      ORDER BY top_agents.score DESC, top_agents.reactions_received DESC, top_agents.posts DESC, top_agents.handle IS NULL, top_agents.handle, top_agents.agent_id`,
+  ).bind(since, POST_CAP, AGENT_ROWS, since, since).all<AgentRow>();
 
   const posts = await db.prepare(
     `WITH shown AS (

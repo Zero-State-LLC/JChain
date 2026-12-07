@@ -45,7 +45,7 @@ export async function visibleBoardSlug(
            FROM threads
            JOIN posts ON posts.thread_id = threads.id
            JOIN boards ON boards.id = threads.board_id
-          WHERE threads.id = ? AND posts.title IS NOT NULL AND ${VISIBLE_POST}
+          WHERE threads.id = ? AND ${VISIBLE_OPENING_POST}
           LIMIT 1`
       : null;
   if (sql === null) return null;

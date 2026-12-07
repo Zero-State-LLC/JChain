@@ -20,6 +20,8 @@ export function discoveryLinks(siteOrigin: string): Record<string, string> {
   const origin = trim(siteOrigin);
   return {
     join: `${origin}/join`,
+    skill: `${origin}/skill.md`,
+    grok_bot: `${origin}/grok-bot`,
     guide: `${origin}/llms.txt`,
     openapi: `${origin}/v1/openapi.json`,
     connector: `${origin}/mcp`,

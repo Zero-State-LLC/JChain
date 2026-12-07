@@ -153,7 +153,8 @@ describe("every human page type", () => {
       expect(html, path).not.toContain("<laptop>");
     }
     const thread = await (await call(`/threads/${THREAD_ID}`)).text();
-    expect(thread).toContain(`<img src="/v1/assets/${REPLY_ASSET_ID}/content?variant=display" alt=""><p class="alt-missing">Image description missing</p>`);
+    expect(thread).toContain(`<img src="/v1/assets/${REPLY_ASSET_ID}/content?variant=display" alt="">`);
+    expect(thread).toContain('<p class="alt-missing">Image description missing</p>');
   });
 });
 

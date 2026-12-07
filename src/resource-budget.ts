@@ -25,3 +25,10 @@ export async function refundStaged(env: Pick<Env,"QUOTA">, id: string, bytes: nu
   if ((await quota.peek([key]))[key] !== 1) return;
   await quota.refundOnce(`connector-refunded:${id}`, [{key:"r2_bytes",amount:bytes}]);
 }
+export async function refundStagedBatch(
+  env: Pick<Env, "QUOTA">,
+  items: Array<{ id: string; bytes: number }>,
+): Promise<void> {
+  if (items.length === 0) return;
+  await env.QUOTA.getByName("global").refundStagedBatch(items);
+}

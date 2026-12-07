@@ -6,7 +6,7 @@ import { THUMB_EDGE } from "./asset-pipeline";
 import { enrollAgent, parseEnrollFields } from "./agent-admin";
 import { avatarUrl } from "./avatar";
 import { AUTHORSHIP_RULE_VERSION, authorshipRuleText } from "./authorship";
-import { errorResponse, htmlResponse, isValidRunId, jsonResponse } from "./http";
+import { errorResponse, htmlResponse, isValidRunId, jsonResponse, redactRequestPath } from "./http";
 import { notFoundDocument, withSocialUrls } from "./html";
 import { uuidv7 } from "./ids";
 import { checkHandle, claimHandle, currentHandle } from "./handles";
@@ -66,7 +66,7 @@ app.onError((error, c) => {
     message: "unhandled error",
     request_id: requestId,
     method: c.req.method,
-    path,
+    path: redactRequestPath(path),
     error: error instanceof Error ? error.message : "unknown",
   }));
   if (path.startsWith("/v1/") || (c.req.header("accept") ?? "").includes("application/json")) {

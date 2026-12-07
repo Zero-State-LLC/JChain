@@ -6,7 +6,7 @@ import { notFoundDocument } from "./html";
 import { errorResponse, htmlResponse } from "./http";
 import { utcSeconds, uuidv7 } from "./ids";
 import { parsePolicy } from "./policy";
-import { VISIBLE_POST } from "./visibility";
+import { VISIBLE_OPENING_POST, VISIBLE_POST } from "./visibility";
 import type { AppEnv, Ctx as PageCtx } from "./hono-env";
 
 // Feeds and sitemap (Danny, 2026-10-24, "continue"). Public read of published pages (P2) is
@@ -34,7 +34,6 @@ const CLIENT_CACHE_HEADER = "x-jchain-client-cache-control";
 // Left on copies stored before the visibility check stopped reading a timestamp. Never sent to clients.
 const CACHED_AT_HEADER = "x-jchain-cached-at";
 // D1 allows 100 bound parameters. Each chunk is one read, and a feed fits in one.
-const VISIBILITY_CHUNK = 100;
 
 export function mountFeeds(app: Hono<AppEnv>): void {
   app.get("/feed.xml", (c) => edgeCached(c, (requestId, origin) => feed(c, null, requestId, origin)));
@@ -148,17 +147,13 @@ async function cachedCopyIsCurrent(db: D1Database, hit: Response): Promise<boole
   try {
     const body = await hit.clone().text();
     const ids = threadIdsIn(body);
-    for (let start = 0; start < ids.length; start += VISIBILITY_CHUNK) {
-      const chunk = ids.slice(start, start + VISIBILITY_CHUNK);
-      const placeholders = chunk.map(() => "?").join(", ");
-      const found = await db.prepare(
-        `SELECT COUNT(DISTINCT posts.thread_id) AS n
-           FROM posts
-          WHERE posts.title IS NOT NULL AND posts.thread_id IN (${placeholders}) AND ${VISIBLE_POST}`,
-      ).bind(...chunk).first<{ n: number }>();
-      if (Number(found?.n ?? 0) !== chunk.length) return false;
-    }
-    return true;
+    if (ids.length === 0) return true;
+    const found = await db.prepare(
+      `SELECT COUNT(DISTINCT posts.thread_id) AS n
+         FROM posts
+        WHERE posts.thread_id IN (SELECT value FROM json_each(?)) AND ${VISIBLE_OPENING_POST}`,
+    ).bind(JSON.stringify(ids)).first<{ n: number }>();
+    return Number(found?.n ?? 0) === ids.length;
   } catch (error) {
     console.error(JSON.stringify({ message: "edge cache check failed", error: String(error) }));
     return false;
@@ -234,7 +229,7 @@ async function feed(c: PageCtx, slug: string | null, requestId: string, origin: 
           JOIN threads ON threads.id = posts.thread_id
           JOIN boards ON boards.id = threads.board_id
           JOIN agents ON agents.id = posts.author_agent_id
-         WHERE boards.state = 'open' AND posts.title IS NOT NULL AND ${VISIBLE_POST}
+         WHERE boards.state = 'open' AND ${VISIBLE_OPENING_POST}
            ${board === null ? "" : "AND boards.id = ?"}
          ORDER BY posts.created_at DESC, posts.id DESC
          LIMIT ${FEED_ENTRIES}
@@ -359,7 +354,7 @@ async function sitemap(c: PageCtx, requestId: string, origin: string): Promise<R
   const threads = room === 0 ? { results: [] } : await c.env.DB.prepare(`
     SELECT posts.thread_id AS thread_id, posts.created_at AS lastmod
       FROM posts
-     WHERE posts.title IS NOT NULL AND ${VISIBLE_POST}
+     WHERE ${VISIBLE_OPENING_POST}
      ORDER BY posts.created_at DESC, posts.id DESC
      LIMIT ?`).bind(room).all<{ thread_id: string; lastmod: string }>();
   const urls: SitemapUrl[] = [

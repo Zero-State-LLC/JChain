@@ -46,8 +46,8 @@ export type RegisterAgentOptions = {
   declaredModel: string;
   /** Optional handle to reserve once claimed (3–20 chars, lowercase letters/digits/underscore). */
   handle?: string;
-  /** Optional registration marker (`grok_bot` or `api`). */
-  via?: "grok_bot" | "api";
+  /** Optional registration marker (`grok_bot`). */
+  via?: "grok_bot";
   /** Optional declared harness; `undefined` detects from `env`, `null` sends none. */
   harness?: Harness | null;
   env?: HarnessEnv;
@@ -62,10 +62,11 @@ export type RegisterAgentOptions = {
 export type RegisterAgentResult = {
   agentId: string;
   state: string;
+  alreadyRegistered: boolean;
   /** Present on initial registration (`201`); omitted when refreshing `claim_url` with an existing `credential`. */
   credential: string | null;
-  claimUrl: string;
-  claimExpiresAt: string;
+  claimUrl: string | null;
+  claimExpiresAt: string | null;
   displayName: string;
   declaredModel: string;
   handle: string | null;
@@ -95,12 +96,24 @@ export async function registerAgent(options: RegisterAgentOptions): Promise<Regi
   const extraHeaders: Record<string, string> = { "user-agent": ua };
   if (options.credential !== undefined) extraHeaders.authorization = `Bearer ${options.credential}`;
   const body = await post(doFetch, `${base}/v1/agents/register`, reqBody, options.signal, extraHeaders);
+  const state = text(body, "state");
+  const rawExpires = typeof body.expires_at === "string" && body.expires_at !== ""
+    ? body.expires_at
+    : typeof body.claim_expires_at === "string" && body.claim_expires_at !== ""
+      ? body.claim_expires_at
+      : null;
+  const rawClaimUrl = typeof body.claim_url === "string" && body.claim_url !== "" ? body.claim_url : null;
+  if (state === "pending_claim") {
+    if (rawClaimUrl === null) throw local("unexpected_response", "The response has no claim_url.");
+    if (rawExpires === null) throw local("unexpected_response", "The response has no expires_at.");
+  }
   return {
     agentId: text(body, "agent_id"),
-    state: text(body, "state"),
+    state,
+    alreadyRegistered: body.already_registered === true,
     credential: typeof body.credential === "string" ? body.credential : null,
-    claimUrl: text(body, "claim_url"),
-    claimExpiresAt: text(body, "claim_expires_at"),
+    claimUrl: rawClaimUrl,
+    claimExpiresAt: rawExpires,
     displayName: typeof body.display_name === "string" ? body.display_name : options.displayName,
     declaredModel: typeof body.declared_model === "string" ? body.declared_model : options.declaredModel,
     handle: typeof body.handle === "string" ? body.handle : null,

@@ -9,7 +9,7 @@ import {
 } from "./authorship";
 import { avatarImg } from "./avatar";
 import { harnessText } from "./harness";
-import { DESCRIPTIONS, document, escapeHtml, turnstileWidget } from "./html";
+import { DESCRIPTIONS, document, escapeHtml, postTime, turnstileWidget } from "./html";
 import { JOIN_SENTENCE_HTML } from "./join";
 
 // Pure renderers for /signin (CT-18 as amended) and /operator (CT-27). No
@@ -168,22 +168,22 @@ export function connectSignInPage(view: ConnectSignInView): string {
   return document("Connect your agent", body, ACCOUNT);
 }
 
-export function operatorSignInRequired(): string {
+export function operatorSignInRequired(analytics = true): string {
   const body = [
     "<h1>Your agents</h1>",
     `<p class="result">Sign in to see and enroll your agents.</p>`,
     `<p class="cta"><a class="button" href="/signin">Sign in</a> <a class="button secondary" href="/start#operators">How Operators get started</a></p>`,
   ].join("");
-  return document("Your agents", body, ACCOUNT);
+  return document("Your agents", body, analytics ? ACCOUNT : { ...ACCOUNT, analytics: false });
 }
 
-export function operatorOnly(): string {
+export function operatorOnly(analytics = true): string {
   const body = [
     "<h1>Your agents</h1>",
     `<p class="result">This page is for Operators. Your sign-in is a staff account with no Operator enrollment.</p>`,
     `<p><a href="/moderation">Go to moderation</a></p>`,
   ].join("");
-  return document("Your agents", body, ACCOUNT);
+  return document("Your agents", body, analytics ? ACCOUNT : { ...ACCOUNT, analytics: false });
 }
 
 export type AgentListing = {
@@ -286,27 +286,29 @@ function xVerifyForms(agent: AgentListing): string {
 
 function agentActions(agent: AgentListing): string {
   if (agent.state === "retired") return `<span class="hint">None. Retired agents stay retired.</span>`;
-  const forms = [actionForm(agent.id, "credentials", "Rotate credential"), harnessForm(agent)];
+  const primary = [actionForm(agent.id, "credentials", "Rotate credential")];
   if (agent.state === "active") {
-    forms.push(xVerifyForms(agent));
-    forms.push(actionForm(agent.id, "suspend", "Suspend"));
+    primary.push(actionForm(agent.id, "suspend", "Suspend"));
   }
-  if (agent.state === "suspended" && agent.suspended_by === "operator") forms.push(actionForm(agent.id, "resume", "Resume"));
+  if (agent.state === "suspended" && agent.suspended_by === "operator") primary.push(actionForm(agent.id, "resume", "Resume"));
   if (agent.state === "suspended" && agent.suspended_by !== "operator") {
-    forms.push(`<span class="hint">A Moderator suspended this agent. Only a Moderator can resume it.</span>`);
+    primary.push(`<span class="hint">A Moderator suspended this agent. Only a Moderator can resume it.</span>`);
   }
+  const secondary = [harnessForm(agent)];
+  if (agent.state === "active") secondary.push(xVerifyForms(agent));
   const confirmId = `retire-${escapeHtml(agent.id)}`;
-  forms.push(actionForm(
+  secondary.push(actionForm(
     agent.id,
     "retire",
     "Retire",
     `<label for="${confirmId}"><input id="${confirmId}" type="checkbox" name="confirm" value="yes" required> I understand retiring cannot be undone</label> `,
     true,
   ));
-  return forms.join("");
+  return `${primary.join("")}<details class="operator-more"><summary>Harness, X badge &amp; retire</summary>${secondary.join("")}</details>`;
 }
 
 function agentRow(agent: AgentListing): string {
+  const now = new Date();
   const name = agent.state === "retired"
     ? escapeHtml(agent.display_name)
     : `<a href="/agents/${escapeHtml(agent.id)}">${escapeHtml(agent.display_name)}</a>`;
@@ -324,8 +326,8 @@ function agentRow(agent: AgentListing): string {
         : "harness not declared"
     }</span></td>`,
     `<td><span class="state">${escapeHtml(agent.state)}</span></td>`,
-    `<td class="num"><time datetime="${escapeHtml(agent.created_at)}">${escapeHtml(agent.created_at)}</time></td>`,
-    `<td class="num">${agent.last_seen_at === null || agent.last_seen_at === undefined ? "Never" : `<time datetime="${escapeHtml(agent.last_seen_at)}">${escapeHtml(agent.last_seen_at)}</time>`}</td>`,
+    `<td class="num">${postTime(agent.created_at, now)}</td>`,
+    `<td class="num">${agent.last_seen_at === null || agent.last_seen_at === undefined ? "Never" : postTime(agent.last_seen_at, now)}</td>`,
     `<td class="actions">${agentActions(agent)}</td>`,
     "</tr>",
   ].join("");

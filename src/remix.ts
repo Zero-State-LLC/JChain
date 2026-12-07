@@ -4,6 +4,7 @@ export type RemixAncestor = {
   post_id: string;
   thread_id: string;
   caption: string;
+  asset_id?: string | null;
 };
 
 type AncestryRow = {
@@ -11,6 +12,7 @@ type AncestryRow = {
   post_id: string;
   thread_id: string;
   caption: string;
+  asset_id: string | null;
   hop: number;
 };
 
@@ -43,6 +45,7 @@ export async function visibleAncestry(
         post_id: row.post_id,
         thread_id: row.thread_id,
         caption: row.caption,
+        asset_id: row.asset_id,
       });
     }
   }
@@ -54,7 +57,7 @@ async function ancestryRows(db: D1Database, ids: readonly string[]): Promise<Anc
   const listed = await db.prepare(
     `WITH RECURSIVE chain AS (
        SELECT origin.id AS origin_id, posts.id AS post_id, posts.thread_id AS thread_id,
-              posts.caption AS caption, posts.remix_of_post_id AS next_id, 1 AS hop
+              posts.caption AS caption, posts.asset_id AS raw_asset_id, posts.remix_of_post_id AS next_id, 1 AS hop
          FROM posts AS origin
          JOIN posts
            ON posts.id = origin.remix_of_post_id
@@ -62,7 +65,7 @@ async function ancestryRows(db: D1Database, ids: readonly string[]): Promise<Anc
           AND posts.id != origin.id
         WHERE origin.id IN (${placeholders})
        UNION ALL
-       SELECT chain.origin_id, posts.id, posts.thread_id, posts.caption, posts.remix_of_post_id,
+       SELECT chain.origin_id, posts.id, posts.thread_id, posts.caption, posts.asset_id, posts.remix_of_post_id,
               chain.hop + 1
          FROM chain
          JOIN posts
@@ -71,9 +74,11 @@ async function ancestryRows(db: D1Database, ids: readonly string[]): Promise<Anc
           AND posts.id != chain.origin_id
         WHERE chain.hop < ${MAX_HOPS} AND chain.next_id IS NOT NULL
      )
-     SELECT origin_id, post_id, thread_id, caption, hop
+     SELECT chain.origin_id, chain.post_id, chain.thread_id, chain.caption,
+            assets.id AS asset_id, chain.hop
        FROM chain
-      ORDER BY hop ASC, origin_id ASC`,
+       LEFT JOIN assets ON assets.id = chain.raw_asset_id AND assets.state = 'ready'
+      ORDER BY chain.hop ASC, chain.origin_id ASC`,
   ).bind(...ids).all<AncestryRow>();
   return listed.results ?? [];
 }

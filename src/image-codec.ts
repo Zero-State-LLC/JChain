@@ -28,13 +28,18 @@ if (typeof (globalThis as { ImageData?: unknown }).ImageData === "undefined") {
 
 let ready: Promise<unknown> | null = null;
 function initCodecs(): Promise<unknown> {
-  ready ??= Promise.all([
-    initJpegDecode(JPEG_DEC),
-    initPngDecode(PNG_DEC),
-    initResize(RESIZE),
-    initWebpDecode(WEBP_DEC),
-    initWebpEncode(WEBP_ENC),
-  ]);
+  if (ready === null) {
+    ready = Promise.all([
+      initJpegDecode(JPEG_DEC),
+      initPngDecode(PNG_DEC),
+      initResize(RESIZE),
+      initWebpDecode(WEBP_DEC),
+      initWebpEncode(WEBP_ENC),
+    ]).catch((error) => {
+      ready = null;
+      throw error;
+    });
+  }
   return ready;
 }
 

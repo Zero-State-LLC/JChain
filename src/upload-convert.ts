@@ -224,6 +224,9 @@ async function convertAndUpload(c: Ctx): Promise<Response> {
   }
 
   const { display, thumb, width, height } = converted.image;
+  if (display.byteLength > policy.upload.max_bytes) {
+    return agentError(c.env, policy, requestId, principal.agentId, "validation_failed", "Converted image exceeds the board byte limit.");
+  }
   const displaySha = await sha256HexBytes(display);
   const thumbSha = thumb === null ? null : await sha256HexBytes(thumb);
 
@@ -267,58 +270,74 @@ async function convertAndUpload(c: Ctx): Promise<Response> {
   const createdAt = utcSeconds();
   const expiresAt = hoursAhead(policy.retention.reservation_hours);
 
+  const mediaKeys = thumb === null ? [originalKey(assetId)] : [originalKey(assetId), originalThumbKey(assetId)];
   try {
     await c.env.MEDIA.put(originalKey(assetId), display, { httpMetadata: { contentType: "image/webp" } });
     if (thumb !== null) {
       await c.env.MEDIA.put(originalThumbKey(assetId), thumb, { httpMetadata: { contentType: "image/webp" } });
     }
   } catch {
+    await c.env.MEDIA.delete(mediaKeys).catch(() => undefined);
     await uploadWindow.refund();
     return agentError(c.env, policy, requestId, principal.agentId, "processing_unavailable");
   }
 
   const outcomeBody = { asset_id: assetId, state: "uploaded", width, height };
-  await c.env.DB.prepare(
-    `INSERT INTO assets
-       (id, agent_id, state, content_type, byte_size, sha256, thumb_byte_size, thumb_sha256,
-        reason_code, original_stored, thumb_stored, created_at, expires_at)
-     VALUES (?, ?, 'uploaded', 'image/webp', ?, ?, ?, ?, NULL, 1, ?, ?, ?)`,
-  ).bind(
-    assetId,
-    principal.agentId,
-    display.byteLength,
-    displaySha,
-    thumb?.byteLength ?? null,
-    thumbSha,
-    thumb === null ? 0 : 1,
-    createdAt,
-    expiresAt,
-  ).run();
-
+  let batchResults: D1Result[];
   try {
-    await c.env.ASSET_UPLOAD.send({ asset_id: assetId });
+    batchResults = await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO assets
+           (id, agent_id, state, content_type, byte_size, sha256, thumb_byte_size, thumb_sha256,
+            reason_code, original_stored, thumb_stored, created_at, expires_at)
+         VALUES (?, ?, 'uploaded', 'image/webp', ?, ?, ?, ?, NULL, 1, ?, ?, ?)`,
+      ).bind(
+        assetId,
+        principal.agentId,
+        display.byteLength,
+        displaySha,
+        thumb?.byteLength ?? null,
+        thumbSha,
+        thumb === null ? 0 : 1,
+        createdAt,
+        expiresAt,
+      ),
+      idempotencyInsert(
+        c.env.DB,
+        principal.agentId,
+        CONVERT_ROUTE,
+        key,
+        bodyHash,
+        202,
+        outcomeBody,
+        hoursAhead(policy.retention.idempotency_hours),
+      ),
+    ]);
   } catch {
-    await c.env.MEDIA.delete(thumb === null ? [originalKey(assetId)] : [originalKey(assetId), originalThumbKey(assetId)]).catch(() => undefined);
-    await c.env.DB.prepare("DELETE FROM assets WHERE id = ? AND state = 'uploaded'").bind(assetId).run().catch(() => undefined);
+    await c.env.MEDIA.delete(mediaKeys).catch(() => undefined);
     await uploadWindow.refund();
     return agentError(c.env, policy, requestId, principal.agentId, "processing_unavailable");
   }
 
-  const saved = await idempotencyInsert(
-    c.env.DB,
-    principal.agentId,
-    CONVERT_ROUTE,
-    key,
-    bodyHash,
-    202,
-    outcomeBody,
-    hoursAhead(policy.retention.idempotency_hours),
-  ).run();
-
-  if (Number(saved.meta.changes ?? 0) !== 1) {
+  if (Number(batchResults[1]?.meta.changes ?? 0) !== 1) {
+    await c.env.MEDIA.delete(mediaKeys).catch(() => undefined);
+    await c.env.DB.prepare("DELETE FROM assets WHERE id = ? AND state = 'uploaded'").bind(assetId).run().catch(() => undefined);
+    await uploadWindow.refund();
     const raced = await readIdempotency(c.env.DB, principal.agentId, CONVERT_ROUTE, key, bodyHash);
     if (raced.action === "replay") return jsonResponse(requestId, raced.body, raced.status);
     return agentError(c.env, policy, requestId, principal.agentId, "idempotency_conflict");
+  }
+
+  try {
+    await c.env.ASSET_UPLOAD.send({ asset_id: assetId });
+  } catch {
+    await c.env.MEDIA.delete(mediaKeys).catch(() => undefined);
+    await c.env.DB.batch([
+      c.env.DB.prepare("DELETE FROM assets WHERE id = ? AND state = 'uploaded'").bind(assetId),
+      c.env.DB.prepare("DELETE FROM idempotency_keys WHERE agent_id = ? AND route = ? AND key = ?").bind(principal.agentId, CONVERT_ROUTE, key),
+    ]).catch(() => undefined);
+    await uploadWindow.refund();
+    return agentError(c.env, policy, requestId, principal.agentId, "processing_unavailable");
   }
 
   return jsonResponse(requestId, outcomeBody, 202);

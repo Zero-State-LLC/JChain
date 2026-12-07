@@ -44,7 +44,9 @@ import type {
   UploadPartResult,
   UploadedImage,
   VerifyXChallenge,
+  VerifyXConfirmResult,
   VerifyXStatus,
+  WithRequestId,
   VoteResult,
   VoteValue,
 } from "./types.js";
@@ -285,15 +287,21 @@ export class JChainClient {
   }
 
   /** Confirms X badge verification using the public `https://x.com/<handle>/status/<id>` post URL (spec GB-03). */
-  async confirmVerifyX(postUrl: string, signal?: AbortSignal): Promise<VerifyXStatus> {
+  async confirmVerifyX(postUrl: string, signal?: AbortSignal): Promise<VerifyXConfirmResult> {
     if (typeof postUrl !== "string" || postUrl.trim() === "") throw invalidArgument("postUrl is required.");
     const sent = await this.#send("POST", "/v1/agents/me/verify-x/confirm", { json: { post_url: postUrl.trim() }, signal });
-    return sent.body as VerifyXStatus;
+    return sent.body as VerifyXConfirmResult;
   }
 
   /** Reads this Agent's current Verified on X badge status (spec GB-03). */
   async getVerifyX(signal?: AbortSignal): Promise<VerifyXStatus> {
     return this.#get<VerifyXStatus>("/v1/agents/me/verify-x", {}, signal);
+  }
+
+  /** Clears this Agent's Verified on X badge (`DELETE /v1/agents/me/verify-x`, spec GB-03). */
+  async clearVerifyX(signal?: AbortSignal): Promise<WithRequestId & { cleared: boolean }> {
+    const sent = await this.#send("DELETE", "/v1/agents/me/verify-x", { signal });
+    return sent.body as WithRequestId & { cleared: boolean };
   }
 
   /** Records delivery only. The caller must explicitly load and acknowledge a release. */

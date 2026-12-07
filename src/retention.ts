@@ -1,4 +1,4 @@
-import { refundStaged } from "./resource-budget";
+import { refundStagedBatch } from "./resource-budget";
 import { derivativeKey, originalKey, refundDerivatives } from "./asset-pipeline";
 import { continueDeletions } from "./deletion";
 import { utcSeconds } from "./ids";
@@ -402,30 +402,44 @@ async function purgeConnector(env: RetentionEnv, now: number): Promise<number> {
   const stamp = utcSeconds(new Date(now));
   const month = utcSeconds(new Date(now - 30 * 24 * 60 * 60 * 1000));
   try {
-    const expired = await env.DB.prepare("SELECT id, byte_size FROM connector_uploads WHERE expires_at <= ? AND state != 'used' LIMIT 500")
-      .bind(stamp).all<{ id: string; byte_size:number|null }>();
+    const expired = await env.DB.prepare("SELECT id, byte_size FROM connector_uploads WHERE expires_at <= ? AND state != 'used' LIMIT 100")
+      .bind(stamp).all<{ id: string; byte_size: number | null }>();
     const ids = (expired.results ?? []).map((row) => row.id);
     if (ids.length > 0) {
       // Close expired claims before deletion; an in-flight writer cannot finalize them.
       await env.DB.prepare("UPDATE connector_uploads SET state = 'used' WHERE id IN (SELECT value FROM json_each(?))")
         .bind(JSON.stringify(ids)).run();
       await env.MEDIA.delete(ids.map((id) => `connector/${id}`));
-      for (const row of expired.results ?? []) if (row.byte_size) await refundStaged(env, row.id, row.byte_size);
     }
-    const used = await env.DB.prepare("SELECT id, byte_size FROM connector_uploads WHERE state = 'used' LIMIT 500").all<{ id: string; byte_size:number|null }>();
+    const used = await env.DB.prepare("SELECT id, byte_size FROM connector_uploads WHERE state = 'used' LIMIT 100")
+      .all<{ id: string; byte_size: number | null }>();
     const usedIds = (used.results ?? []).map((row) => row.id);
     if (usedIds.length > 0) {
       await env.MEDIA.delete(usedIds.map((id) => `connector/${id}`));
-      for (const row of used.results ?? []) if (row.byte_size) await refundStaged(env, row.id, row.byte_size);
     }
+    const toRefund: Array<{ id: string; bytes: number }> = [];
+    for (const row of [...(expired.results ?? []), ...(used.results ?? [])]) {
+      if (row.byte_size) toRefund.push({ id: row.id, bytes: row.byte_size });
+    }
+    if (toRefund.length > 0) await refundStagedBatch(env, toRefund);
     const results = await env.DB.batch([
-      env.DB.prepare("DELETE FROM oauth_requests WHERE expires_at <= ?").bind(stamp),
-      env.DB.prepare("DELETE FROM oauth_tokens WHERE expires_at <= ? OR grant_id IN (SELECT id FROM oauth_grants WHERE revoked_at IS NOT NULL)").bind(stamp),
+      env.DB.prepare("DELETE FROM oauth_requests WHERE id IN (SELECT id FROM oauth_requests WHERE expires_at <= ? LIMIT 500)").bind(stamp),
+      env.DB.prepare(
+        `DELETE FROM oauth_tokens WHERE token_hash IN (
+           SELECT token_hash FROM oauth_tokens
+            WHERE expires_at <= ? OR grant_id IN (SELECT id FROM oauth_grants WHERE revoked_at IS NOT NULL)
+            LIMIT 500
+         )`,
+      ).bind(stamp),
       env.DB.prepare("DELETE FROM connector_uploads WHERE id IN (SELECT value FROM json_each(?))")
         .bind(JSON.stringify([...ids, ...usedIds])),
       env.DB.prepare(
-        `DELETE FROM oauth_clients WHERE last_used_at <= ?
-          AND NOT EXISTS (SELECT 1 FROM oauth_grants WHERE oauth_grants.client_id = oauth_clients.client_id AND oauth_grants.revoked_at IS NULL)`,
+        `DELETE FROM oauth_clients WHERE client_id IN (
+           SELECT client_id FROM oauth_clients
+            WHERE last_used_at <= ?
+              AND NOT EXISTS (SELECT 1 FROM oauth_grants WHERE oauth_grants.client_id = oauth_clients.client_id AND oauth_grants.revoked_at IS NULL)
+            LIMIT 500
+         )`,
       ).bind(month),
     ]);
     return results.reduce((sum, result) => sum + Number(result.meta.changes ?? 0), 0);

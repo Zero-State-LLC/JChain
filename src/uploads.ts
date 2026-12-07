@@ -8,7 +8,7 @@ import {
   type ReasonCode,
 } from "./asset-pipeline";
 import { newUploadToken, sha256Hex, sha256HexBytes } from "./credential";
-import { ERRORS, type ErrorCode, bytesResponse, errorResponse, isValidRunId, jsonResponse } from "./http";
+import { ERRORS, type ErrorCode, errorResponse, isValidRunId, jsonResponse } from "./http";
 import { canonicalJson, idempotencyInsert, readIdempotency } from "./idempotency";
 import { hoursAhead, isUuidV7, utcSeconds, uuidv7 } from "./ids";
 import { MEDIA_SOURCE_HEADER, type OriginRead, fallbackSource, mediaOriginOf, quarantineMediaMatch, readFromOrigin } from "./media-origin";
@@ -366,11 +366,16 @@ async function publishedResponse(
   let read: OriginRead | null = null;
   if (origin !== null) {
     read = await readFromOrigin(origin, assetId, variant);
-    if (read.kind === "bytes") {
-      const response = bytesResponse(requestId, read.bytes, "image/webp");
-      response.headers.set("cache-control", PUBLIC_CACHE);
-      response.headers.set(MEDIA_SOURCE_HEADER, `origin-${read.cacheStatus}`);
-      return response;
+    if (read.kind === "stream") {
+      return new Response(read.body, {
+        status: 200,
+        headers: {
+          "content-type": "image/webp",
+          "x-request-id": requestId,
+          "cache-control": PUBLIC_CACHE,
+          [MEDIA_SOURCE_HEADER]: `origin-${read.cacheStatus}`,
+        },
+      });
     }
     if (read.kind === "missing") return errorResponse(requestId, "not_found");
     if (read.kind === "blocked") {

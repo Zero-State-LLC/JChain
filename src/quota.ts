@@ -149,6 +149,29 @@ export class Quota extends DurableObject<Env> {
     });
   }
 
+  // Batched staged-byte refund for connector retention sweeps: keeps subrequest count at O(1).
+  async refundStagedBatch(items: Array<{ id: string; bytes: number }>): Promise<number> {
+    if (items.length === 0) return 0;
+    return this.ctx.storage.transaction(async (txn) => {
+      let total = 0;
+      let refunded = 0;
+      for (const item of items) {
+        if (item.bytes <= 0) continue;
+        if (await txn.get(`connector-staged:${item.id}`) !== 1) continue;
+        const refundKey = `connector-refunded:${item.id}`;
+        if (await txn.get(refundKey) !== undefined) continue;
+        total += item.bytes;
+        refunded += 1;
+        await txn.put(refundKey, 1);
+      }
+      if (total > 0) {
+        const current = Number(await txn.get<number>("r2_bytes") ?? 0);
+        await txn.put("r2_bytes", Math.max(0, current - total));
+      }
+      return refunded;
+    });
+  }
+
   // Round-2 audit finding 7: applies the charges at most once per marker key. A repeat with the
   // marker already set charges nothing and succeeds, so a queue retry after a failed D1 write does
   // not charge the same Asset's bytes twice. Markers use a prefix that apply() never sweeps.

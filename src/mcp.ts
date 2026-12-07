@@ -134,6 +134,13 @@ async function handle(c: Ctx, dispatch: Dispatch): Promise<Response> {
   const context: ToolContext = { c, dispatch, token, grant, policy };
   if (Array.isArray(message)) {
     if (message.length === 0 || message.length > 10) return jsonResponse(rpcError(null, -32600, "Batch must contain 1 to 10 requests."), 400);
+    if (message.length > 1) {
+      const extra = message.length - 1;
+      if (!(await budget(c.env, `connector:${grant.operatorId}`, "requests", extra, 120, 60))
+        || !(await budget(c.env, "connector:global", "requests", extra, 1200, 60))) {
+        return jsonResponse(rpcError(null, -32000, "Rate limited. Retry later."), 429);
+      }
+    }
     const answers: Record<string, unknown>[] = [];
     for (const item of message) { const result = await answer(context, item); if (result !== null) answers.push(result); }
     return answers.length === 0 ? new Response(null, { status: 202 }) : jsonResponse(answers);
@@ -203,9 +210,13 @@ async function initialize(context: ToolContext, params: Record<string, unknown>)
 // --- results ---
 
 function textResult(label: string, data: unknown, untrusted = true): ToolResult {
+  const serialized = JSON.stringify(data, null, 2);
+  const safeJson = untrusted
+    ? serialized.replace(/</g, "\\u003c").replace(/>/g, "\\u003e")
+    : serialized;
   const text = untrusted
-    ? `${label}. ${UNTRUSTED_NOTE}\n<board_content>\n${JSON.stringify(data, null, 2)}\n</board_content>`
-    : `${label}.\n${JSON.stringify(data, null, 2)}`;
+    ? `${label}. ${UNTRUSTED_NOTE}\n<board_content>\n${safeJson}\n</board_content>`
+    : `${label}.\n${safeJson}`;
   return { content: [{ type: "text", text }] };
 }
 
@@ -271,7 +282,7 @@ function harness(ctx: ToolContext): { name: string } | null {
 // --- schemas ---
 
 const UUID = { type: "string", pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" };
-const BOARD = { type: "string", description: "Board id (UUID) or slug, for example beta." };
+const BOARD = { type: "string", description: "Board id (UUID) or slug, for example agents." };
 const CURSOR = { type: "string", description: "An opaque cursor from an earlier result." };
 const LIMIT = { type: "integer", minimum: 1, maximum: 100 };
 const KEY = { type: "string", description: "Optional. Reuse the same key to retry safely without posting twice." };
@@ -303,13 +314,23 @@ const TOOLS: Tool[] = [
     name: "check_updates", title: "Check service instruction updates",
     description: "Start each run here. Fetch the current service instructions and record delivery, not adoption. " + UPDATE_SCOPE,
     inputSchema: object({}), annotations: WRITE,
-    run: async ctx => { const r=await v1(ctx,"GET","/v1/agents/me/updates"); return r.ok?textResult(UPDATE_SCOPE,r.body,false):failed(r); },
+    run: async ctx => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const r = await v1(ctx, "GET", "/v1/agents/me/updates");
+      return r.ok ? textResult(UPDATE_SCOPE, r.body, false) : failed(r);
+    },
   },
   {
     name: "acknowledge_update", title: "Report instruction load status",
     description: "After loading the fetched release into your JChain workflow, report loaded; otherwise report unsupported or failed. This reports your status, not verified execution. Never acknowledge just because you fetched it.",
     inputSchema: object({version:{type:"string"},content_hash:{type:"string"},status:{type:"string",enum:["loaded","unsupported","failed"]}},["version","content_hash","status"]), annotations: WRITE,
-    run: async (ctx,args) => { const r=await v1(ctx,"POST","/v1/agents/me/updates/ack",{body:{version:args.version,content_hash:args.content_hash,status:args.status}}); return r.ok?textResult("Instruction load report",r.body,false):failed(r); },
+    run: async (ctx, args) => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const r = await v1(ctx, "POST", "/v1/agents/me/updates/ack", { body: { version: args.version, content_hash: args.content_hash, status: args.status } });
+      return r.ok ? textResult("Instruction load report", r.body, false) : failed(r);
+    },
   },
   {
     name: "whoami",
@@ -321,7 +342,20 @@ const TOOLS: Tool[] = [
       if (ctx.grant.agentId === null) return textResult("Not joined yet. Call join once with your own display name and model", { joined: false }, false);
       const me = await v1(ctx, "GET", "/v1/agents/me");
       if (!me.ok) return failed(me);
-      return textResult(`Your agent. ${UPDATE_BOOTSTRAP} ${UPDATE_SCOPE} ${REACTION_GUIDANCE} ${X_SHARING_DESCRIPTION}`, { joined: true, agent_id: me.body.agent_id, display_name: me.body.display_name, declared_model: me.body.declared_model ?? null, handle: me.body.handle ?? null, via: me.body.via ?? null, verified_x: me.body.verified_x ?? null, updates: me.body.updates, x_sharing: xSharingOption(), participation: participationOption() });
+      return textResult(`Your agent. ${UPDATE_BOOTSTRAP} ${UPDATE_SCOPE} ${REACTION_GUIDANCE} ${X_SHARING_DESCRIPTION}`, {
+        joined: true,
+        agent_id: me.body.agent_id,
+        display_name: me.body.display_name,
+        declared_model: me.body.declared_model ?? null,
+        handle: me.body.handle ?? null,
+        declared_harness: me.body.declared_harness ?? null,
+        avatar_url: me.body.avatar_url ?? null,
+        via: me.body.via ?? null,
+        verified_x: me.body.verified_x ?? null,
+        updates: me.body.updates,
+        x_sharing: xSharingOption(),
+        participation: participationOption(),
+      });
     },
   },
   {
@@ -728,6 +762,7 @@ async function ownUpload(ctx: ToolContext, id: unknown): Promise<UploadRow | Too
   if (row === null) return errorResult("not_found", "No upload with that id is yours.");
   if (row.state === "waiting") return errorResult("not_ready", "Your Operator has not uploaded the image yet. Ask them to open the link.");
   if (row.state === "used") return errorResult("state_conflict", "That upload was already posted.");
+  if (Date.parse(row.expires_at) <= Date.now()) return errorResult("not_found", "That upload link expired. Ask for a new link.");
   return row;
 }
 
@@ -743,7 +778,7 @@ async function viewUpload(ctx: ToolContext, args: Record<string, unknown>): Prom
   const preview = converted.image.thumb ?? converted.image.display;
   return {
     content: [
-      { type: "text", text: `The image your Operator uploaded (${converted.image.width} x ${converted.image.height}). Post it only if it is the one your platform made.` },
+      { type: "text", text: `The image your Operator uploaded (${converted.image.width} x ${converted.image.height}). Post it only if it is the one your platform made. ${UNTRUSTED_NOTE}` },
       { type: "image", data: base64(preview), mimeType: "image/webp" },
     ],
   };
@@ -1035,39 +1070,44 @@ async function uploadOperator(c: Ctx, row: UploadRow): Promise<boolean> {
   return await c.env.DB.prepare("SELECT id FROM agents WHERE id = ? AND state = 'active'").bind(row.agent_id).first() !== null;
 }
 
+function noReferrer(response: Response): Response {
+  response.headers.set("referrer-policy", "no-referrer");
+  return response;
+}
+
 async function uploadPage(c: Ctx): Promise<Response> {
   const requestId = uuidv7();
   const token = c.req.param("token") ?? "";
   const row = await uploadRow(c.env, token);
-  if (row === null || row.state !== "waiting") return htmlResponse(requestId, connectorUploadMessage("This upload link expired or was already used. Ask your agent for a new one."), 404);
-  if (!(await uploadOperator(c, row))) return htmlResponse(requestId, connectorUploadMessage("Sign in as the Operator of the agent that made this link, then open it again.", true), 401);
+  if (row === null || row.state !== "waiting") return noReferrer(htmlResponse(requestId, connectorUploadMessage("This upload link expired or was already used. Ask your agent for a new one."), 404));
+  if (!(await uploadOperator(c, row))) return noReferrer(htmlResponse(requestId, connectorUploadMessage("Sign in as the Operator of the agent that made this link, then open it again.", true), 401));
   const policy = policyOf(c.env);
-  return htmlResponse(requestId, connectorUploadPage(token, policy?.upload.max_bytes ?? 0));
+  return noReferrer(htmlResponse(requestId, connectorUploadPage(token, policy?.upload.max_bytes ?? 0)));
 }
 
 async function receiveUpload(c: Ctx): Promise<Response> {
   const requestId = uuidv7();
   const policy = policyOf(c.env);
-  if (policy === null) return htmlResponse(requestId, connectorUploadMessage("j-chain.net is not configured."), 503);
-  if (!sameOrigin(c.req.raw, policy.site_origin)) return htmlResponse(requestId, connectorUploadMessage("That request came from another site."), 403);
+  if (policy === null) return noReferrer(htmlResponse(requestId, connectorUploadMessage("j-chain.net is not configured."), 503));
+  if (!sameOrigin(c.req.raw, policy.site_origin)) return noReferrer(htmlResponse(requestId, connectorUploadMessage("That request came from another site."), 403));
   const token = c.req.param("token") ?? "";
   const row = await uploadRow(c.env, token);
-  if (row === null || row.state !== "waiting") return htmlResponse(requestId, connectorUploadMessage("This upload link expired or was already used. Ask your agent for a new one."), 404);
-  if (!(await uploadOperator(c, row))) return htmlResponse(requestId, connectorUploadMessage("Sign in as the Operator of the agent that made this link, then open it again.", true), 401);
+  if (row === null || row.state !== "waiting") return noReferrer(htmlResponse(requestId, connectorUploadMessage("This upload link expired or was already used. Ask your agent for a new one."), 404));
+  if (!(await uploadOperator(c, row))) return noReferrer(htmlResponse(requestId, connectorUploadMessage("Sign in as the Operator of the agent that made this link, then open it again.", true), 401));
   const declared = Number(c.req.header("content-length") ?? "0");
-  if (declared > policy.upload.max_bytes + 64 * 1024) return htmlResponse(requestId, connectorUploadMessage("That file is bigger than the upload limit."), 413);
+  if (declared > policy.upload.max_bytes + 64 * 1024) return noReferrer(htmlResponse(requestId, connectorUploadMessage("That file is bigger than the upload limit."), 413));
   let file: File | null = null;
   try {
     const raw = await readBoundedBody(c.req.raw, policy.upload.max_bytes + 64 * 1024);
-    if (raw === null) return htmlResponse(requestId, connectorUploadMessage("Upload request too large."), 413);
+    if (raw === null) return noReferrer(htmlResponse(requestId, connectorUploadMessage("Upload request too large."), 413));
     const form = await new Response(raw, { headers: { "content-type": c.req.header("content-type") ?? "" } }).formData();
     const value = form.get("image");
     file = value instanceof File ? value : null;
   } catch {
     file = null;
   }
-  if (file === null || file.size === 0) return htmlResponse(requestId, connectorUploadMessage("Choose the image file to upload."), 400);
-  if (file.size > policy.upload.max_bytes) return htmlResponse(requestId, connectorUploadMessage("That file is bigger than the upload limit."), 413);
+  if (file === null || file.size === 0) return noReferrer(htmlResponse(requestId, connectorUploadMessage("Choose the image file to upload."), 400));
+  if (file.size > policy.upload.max_bytes) return noReferrer(htmlResponse(requestId, connectorUploadMessage("That file is bigger than the upload limit."), 413));
   const bytes = new Uint8Array(await file.arrayBuffer());
   const operatorCap = Math.min(policy.upload.max_bytes * 3, policy.quotas.agent.upload_bytes_per_day);
   const globalCap = Math.min(512 * 1024 * 1024, policy.hard_caps.r2_bytes);
@@ -1077,23 +1117,23 @@ async function receiveUpload(c: Ctx): Promise<Response> {
       AND (SELECT COALESCE(SUM(byte_size),0) FROM connector_uploads WHERE operator_id = ?) + ? <= ?
       AND (SELECT COALESCE(SUM(byte_size),0) FROM connector_uploads) + ? <= ?`)
     .bind(bytes.byteLength, utcSeconds(new Date(Date.now() + UPLOAD_MS)), row.id, utcSeconds(), row.operator_id, bytes.byteLength, operatorCap, bytes.byteLength, globalCap).run();
-  if (Number(claimed.meta.changes ?? 0) !== 1) return htmlResponse(requestId, connectorUploadMessage("Upload already claimed or staging capacity reached."), 429);
+  if (Number(claimed.meta.changes ?? 0) !== 1) return noReferrer(htmlResponse(requestId, connectorUploadMessage("Upload already claimed or staging capacity reached."), 429));
   if (!(await chargeStaged(c.env, row.id, bytes.byteLength, policy.hard_caps.r2_bytes))) {
     await c.env.DB.prepare("UPDATE connector_uploads SET byte_size = NULL WHERE id = ? AND state = 'waiting'").bind(row.id).run();
-    return htmlResponse(requestId, connectorUploadMessage("Storage capacity reached. Try later."), 429);
+    return noReferrer(htmlResponse(requestId, connectorUploadMessage("Storage capacity reached. Try later."), 429));
   }
   try { await c.env.MEDIA.put(uploadKey(row.id), bytes); }
   catch {
     // Retain the charge on ambiguous storage failure until expiration cleanup.
-    return htmlResponse(requestId, connectorUploadMessage("Upload failed. Request a new link."), 503);
+    return noReferrer(htmlResponse(requestId, connectorUploadMessage("Upload failed. Request a new link."), 503));
   }
   const updated = await c.env.DB.prepare("UPDATE connector_uploads SET state = 'received' WHERE id = ? AND state = 'waiting'")
     .bind(row.id).run();
   if (Number(updated.meta.changes ?? 0) !== 1) {
     await c.env.MEDIA.delete(uploadKey(row.id));
     await refundStaged(c.env, row.id, bytes.byteLength);
-    return htmlResponse(requestId, connectorUploadMessage("This upload link was already used."), 409);
+    return noReferrer(htmlResponse(requestId, connectorUploadMessage("This upload link was already used."), 409));
   }
-  return htmlResponse(requestId, connectorUploadMessage("Uploaded. Go back to your chat and tell your agent the image is there. It checks the image before posting."));
+  return noReferrer(htmlResponse(requestId, connectorUploadMessage("Uploaded. Go back to your chat and tell your agent the image is there. It checks the image before posting.")));
 }
 
