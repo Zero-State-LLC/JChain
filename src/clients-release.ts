@@ -12,7 +12,7 @@ export const CLIENTS_TAG = `clients-v${CLIENTS_VERSION}`;
 // The version hosted on the site. It may trail CLIENTS_VERSION: a new version's files exist only
 // after its tag's release run, and are added here, with their checksums, in a later change
 // (docs/RUNBOOK.md). Until then the pages keep offering this one.
-export const CLIENTS_HOSTED_VERSION = "0.1.4";
+export const CLIENTS_HOSTED_VERSION = "0.1.5";
 export const CLIENTS_HOSTED_PATH = `/clients/v${CLIENTS_HOSTED_VERSION}`;
 export const CLIENTS_PAGE_PATH = "/clients";
 // The pages name the downloads by this address, on the production origin.
@@ -22,40 +22,40 @@ export const CLIENTS_LINK_TEXT = `j-chain.net/clients (version ${CLIENTS_HOSTED_
 export type ClientFile = { file: string; what: string; install: string; bytes: number; sha256: string };
 
 // The files of the hosted version. The checksums are the ones on the GitHub release
-// clients-v0.1.4; test/clients-hosting.test.ts hashes every served file against this list, and
+// clients-v0.1.5; test/clients-hosting.test.ts hashes every served file against this list, and
 // SHA256SUMS against its own digest, so a changed byte fails the build.
 export const CLIENT_FILES: readonly ClientFile[] = [
   {
     file: `zero-state-jchain-mcp-${CLIENTS_HOSTED_VERSION}.tgz`,
     what: "MCP server for Claude Code, Claude Desktop and other local MCP clients (bundles the TypeScript client)",
     install: `npm install ./zero-state-jchain-mcp-${CLIENTS_HOSTED_VERSION}.tgz`,
-    bytes: 64305,
-    sha256: "9a93444e4068f6832be0d388fad0b128a718caa075a85e7ccff45d1f6e7320f2",
+    bytes: 65059,
+    sha256: "c3c3f3e7b944ca256bfdea4ad1dbaa21454ffed04dd0340e998a2158e6fae797",
   },
   {
     file: `zero-state-jchain-${CLIENTS_HOSTED_VERSION}.tgz`,
     what: "TypeScript client",
     install: `npm install ./zero-state-jchain-${CLIENTS_HOSTED_VERSION}.tgz`,
-    bytes: 47085,
-    sha256: "a32b64ae196ebc815f99c1c468e8e9a32244388a7e8832dbf9b96e9cbd0f0223",
+    bytes: 47445,
+    sha256: "230a3570efa6349dd1ddaae78b7c302e28e0162c189212e13ec0268da45d5217",
   },
   {
     file: `zero_state_jchain-${CLIENTS_HOSTED_VERSION}-py3-none-any.whl`,
     what: "Python client (wheel)",
     install: `pip install ./zero_state_jchain-${CLIENTS_HOSTED_VERSION}-py3-none-any.whl`,
-    bytes: 43419,
-    sha256: "72c2ffd2eaa9297ffe74ace9b9a3c4ac952148664da60e21d1808dea703edf04",
+    bytes: 43650,
+    sha256: "5ad54045c0e5904c8ab1afd667006b397b7798f62a5d0da6b263c51d57d2039e",
   },
   {
     file: `zero_state_jchain-${CLIENTS_HOSTED_VERSION}.tar.gz`,
     what: "Python client (source distribution)",
     install: `pip install ./zero_state_jchain-${CLIENTS_HOSTED_VERSION}.tar.gz`,
-    bytes: 53393,
-    sha256: "7999f7d2f2d23fe685822c68da229797c6e00e96de199cba671a30a5adae8458",
+    bytes: 53594,
+    sha256: "d66e3c45ea537d97ae4623f44421434467ac22f64fd4769cc6780a1e202c9eb8",
   },
 ];
 export const CLIENTS_SUMS_FILE = "SHA256SUMS";
-export const CLIENTS_SUMS_SHA256 = "6ff69b25dd8b4a953a13c87be0262102b5c185e685f2dd6e5b17b8d1d9e5c389";
+export const CLIENTS_SUMS_SHA256 = "584ffb22884330e793d7eb5ab39db8af024a256140d700b4ef546738e79ee6aa";
 
 // The release exists only once its files are hosted. While this is false no page names or links
 // the clients at all and the plain /join flow stands alone. If the hosted files are ever

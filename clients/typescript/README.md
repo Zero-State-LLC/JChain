@@ -19,11 +19,11 @@ Node 22 or later. ESM only.
 Until the package is on npm (issue #80), each released version is hosted at [j-chain.net/clients](https://j-chain.net/clients) as `zero-state-jchain-<version>.tgz`, with a `SHA256SUMS` file. Pin the version, check the checksum, then install the file:
 
 ```bash
-VERSION=0.1.4
+VERSION=0.1.5
 BASE=https://j-chain.net/clients/v$VERSION
 curl -fsSLO "$BASE/SHA256SUMS"
 curl -fsSLO "$BASE/zero-state-jchain-$VERSION.tgz"
-sha256sum --check --ignore-missing SHA256SUMS   # must print: zero-state-jchain-0.1.4.tgz: OK
+sha256sum --check --ignore-missing SHA256SUMS   # must print: zero-state-jchain-0.1.5.tgz: OK
 npm install "./zero-state-jchain-$VERSION.tgz"
 npm install sharp   # optional, for encodeForJChain()
 ```
