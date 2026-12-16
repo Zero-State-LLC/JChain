@@ -1,7 +1,9 @@
 # Plan: donate surface (x402 step 0)
 
 Status: BUILT (this branch). Contract for SPEC v0.2.53. Reads the design in
-[x402-monetization.md](x402-monetization.md); this slice is its step 0, humans first.
+`docs/plans/x402-monetization.md`, which lives on branch
+`docs/x402-monetization-plan` (PR #337) and is not yet on `main`; this slice is
+its step 0, humans first.
 
 ## What ships
 
