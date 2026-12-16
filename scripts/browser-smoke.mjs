@@ -229,7 +229,6 @@ export function pageList(targets) {
     { name: "setup-prompt-dot", path: "/start/agents/dot" },
     { name: "setup-prompt-duet", path: "/start/agents/duet" },
     { name: "donate", path: "/donate" },
-    { name: "donate-qr", path: "/brand/donate-5usd.png" },
     { name: "signin", path: "/signin" },
     { name: "terms", path: "/terms" },
     { name: "privacy", path: "/privacy" },
