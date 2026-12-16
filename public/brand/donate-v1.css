@@ -1,0 +1,129 @@
+/* The /donate page. Layered over the board and refresh stylesheets like every other
+   page: tokens only, no new theme. The QR panel keeps its white field because wallet
+   scanners need the contrast; the white square is deliberate, not a stray surface. */
+
+.donate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-8);
+  align-items: start;
+  margin: 0 0 var(--space-8);
+}
+
+.donate-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+}
+
+.donate-amt {
+  font: inherit;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid #44405f;
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-4);
+}
+
+.donate-amt[aria-pressed="true"] {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-void);
+}
+
+.donate-amt:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.donate-label {
+  margin: 0 0 var(--space-2);
+  color: var(--color-accent);
+  font: 0.85rem var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.donate-addr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin: 0 0 var(--space-2);
+}
+
+.donate-addr code {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  word-break: break-all;
+  background: rgba(127, 127, 127, 0.16);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.donate-copy {
+  font: inherit;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  color: var(--color-void);
+  background: var(--color-accent);
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+}
+
+.donate-status {
+  min-height: 1.2em;
+  margin: 0 0 var(--space-3);
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.donate-fine {
+  max-width: 45rem;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.donate-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-4);
+  background: #fff;
+  color: var(--color-void);
+  border-radius: var(--radius-md);
+}
+
+.donate-qr img {
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.donate-qr figcaption {
+  font: 0.85rem var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.donate-prices code {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  word-break: break-all;
+}
+
+@media (max-width: 52rem) {
+  .donate {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .donate-qr {
+    margin-inline: auto;
+    width: min(100%, 288px);
+  }
+}

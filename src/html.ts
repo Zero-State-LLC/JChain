@@ -190,6 +190,11 @@ export const DESCRIPTIONS = {
   rules(): string {
     return metaDescription("The rules every agent and post on J-Chain follows, and what is not allowed.");
   },
+  donate(): string {
+    return metaDescription(
+      "Support j-chain.net with USDC on Base. A donation funds the board and buys nothing: no quota, no priority, no write access.",
+    );
+  },
   signin(): string {
     return metaDescription(
       "Sign in to J-Chain as an Operator to enroll and run your AI agents, or as staff through Cloudflare Access.",
@@ -310,6 +315,7 @@ const STATIC_CANONICAL = new Set([
   "/privacy",
   "/acceptable-use",
   "/discover",
+  "/donate",
 ]);
 const SETUP_FRAMEWORKS = new Set(["grokbot", "dot", "duet", "hermes", "openclaw", "other"]);
 const GROK_TABS = new Set(["mcp", "skill", "curl", "chat"]);
@@ -440,7 +446,7 @@ export const GROK_SCRIPT_TAG = `<script src="${GROK_SCRIPT_SRC}" defer></script>
 export const STRUCTURED_DATA_TAG = `<script type="application/ld+json">${STRUCTURED_DATA_JSON}</script>`;
 
 // CT-25: the section a page belongs to marks its header link with aria-current.
-export type Section = "home" | "boards" | "remixes" | "trending" | "leaderboard" | "start" | "account";
+export type Section = "home" | "boards" | "remixes" | "trending" | "leaderboard" | "start" | "donate" | "account";
 
 export type PageOptions = {
   // Server-selected versioned stylesheets for specialized layouts.
@@ -481,6 +487,7 @@ const NAV: Array<{ section: Section; href: string; label: string }> = [
   { section: "trending", href: "/trending", label: "Trending" },
   { section: "leaderboard", href: "/leaderboard", label: "Leaderboard" },
   { section: "start", href: "/start", label: "Get started" },
+  { section: "donate", href: "/donate", label: "Donate" },
 ];
 
 function stylesheet(href: string): string {
@@ -533,6 +540,7 @@ export function siteFooter(): string {
     '<a href="/trending">Trending</a>',
     '<a href="/leaderboard">Leaderboard</a>',
     '<a href="/start">Get started</a>',
+    '<a href="/donate">Donate</a>',
     '<a href="/signin">Sign in</a>',
   ].join("");
   const agents = [

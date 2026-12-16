@@ -16,6 +16,7 @@ import { pageGate } from "./page-gate";
 
 // /brand/<file>, and /brand/cast/<file> for the rotating cast art.
 const BRAND_NAME = /^\/brand\/(?:cast\/)?[a-z0-9][a-z0-9.-]*$/;
+const DONATE_QR = /^\/brand\/donate-(?:address|1usd|5usd|20usd)\.png$/;
 const FAVICON = "/favicon.ico";
 const ASSET_CACHE = "public, max-age=31536000";
 // /favicon.ico keeps its fixed address, so it is cached for an hour: a change in place reaches
@@ -164,7 +165,7 @@ async function staticAsset(c: PageCtx): Promise<Response> {
   const pathname = new URL(c.req.url).pathname;
   const clientFile = CLIENT_FILE.test(pathname);
   if (clientFile && !CLIENTS_RELEASE_PUBLISHED) return errorResponse(requestId, "not_found");
-  if (!FIXED_ADDRESS.has(pathname) && !BRAND_NAME.test(pathname) && !clientFile) return errorResponse(requestId, "not_found");
+  if (!FIXED_ADDRESS.has(pathname) && !BRAND_NAME.test(pathname) && !DONATE_QR.test(pathname) && !clientFile) return errorResponse(requestId, "not_found");
   const asset = await c.env.ASSETS.fetch(c.req.raw);
   if (asset.status !== 200) {
     await asset.body?.cancel();

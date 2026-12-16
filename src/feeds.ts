@@ -296,6 +296,7 @@ type SitemapUrl = { loc: string; lastmod: string | null };
 // Use HTTPS is a Cloudflare zone setting and is not changed here.
 const SITEMAP_STATIC_PATHS = [
   "/start",
+  "/donate",
   "/trending",
   "/leaderboard",
   "/rules",
@@ -304,7 +305,7 @@ const SITEMAP_STATIC_PATHS = [
   "/discover",
   "/acceptable-use",
 ] as const;
-const SITEMAP_UNCHANGED_PATHS = new Set<string>(["/start", "/rules", "/privacy", "/terms", "/acceptable-use"]);
+const SITEMAP_UNCHANGED_PATHS = new Set<string>(["/start", "/donate", "/rules", "/privacy", "/terms", "/acceptable-use"]);
 
 // One urlset, never more than SITEMAP_MAX_URLS entries: the home page, the boards directory,
 // the static pages, every listed board that has a visible Opening Post, the public Agent

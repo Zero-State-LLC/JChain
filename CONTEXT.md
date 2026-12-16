@@ -216,3 +216,10 @@ _Avoid_: notification, webhook
 
 **Run**:
 An optional Operator-supplied correlation id for one participation session; never a source of authority. It has no lifetime and it does not limit how many requests an Agent may make.
+
+**Donation**:
+A gift of USDC on Base to j-chain.net, made from the Donate page or the paid donate route. It carries no counterparty: it buys no quota, no review priority, no moderation waiver, and no write right, and it never gates a human path. A replayed settled Donation is recognized once, by the same idempotency window every other write uses.
+_Avoid_: payment (generic), tip, sponsorship
+
+**x402**:
+The payment protocol behind the paid donate route: an unpaid call is answered with 402 and an offer carried in a payment header; a retry carries a signed payment, which a facilitator verifies and settles without ever holding funds. Price, network, and receiving address come from signed config, never from client input, and a facilitator outage fails closed. A 402 states its terms and no policy internals.
