@@ -179,17 +179,30 @@ describe("DO-03: the unpaid challenge", () => {
   it("rejects a payment signed under the wrong network's EIP-712 domain, both directions", async () => {
     // A mainnet offer carrying the testnet domain: the signature is well-formed
     // but would recover to the wrong address — the Worker must not accept it.
+    // Each forged payment carries its own signature bytes; the idempotency window
+    // keys on the payment signature, so reusing the file's default signature would
+    // make this replay an earlier settled donation instead of testing the domain.
     const testnetDomainOnMainnet = await call("/v1/donate", {
       method: "POST",
       env: x402Env({ X402_VERIFY_MODE: "local" }),
-      headers: { "payment-signature": paymentHeader({ acceptedDomain: { name: "USDC", version: "2" } }) },
+      headers: {
+        "payment-signature": paymentHeader({
+          acceptedDomain: { name: "USDC", version: "2" },
+          nonce: "a1".repeat(65),
+        }),
+      },
     });
     expect(testnetDomainOnMainnet.status).toBe(400);
     // And the mirror: a Sepolia offer carrying the mainnet domain.
     const mainnetDomainOnSepolia = await call("/v1/donate", {
       method: "POST",
       env: x402Env({ X402_VERIFY_MODE: "local", X402_NETWORK: "base-sepolia" }),
-      headers: { "payment-signature": sepoliaPaymentHeader({ acceptedDomain: { name: "USD Coin", version: "2" } }) },
+      headers: {
+        "payment-signature": sepoliaPaymentHeader({
+          acceptedDomain: { name: "USD Coin", version: "2" },
+          nonce: "a2".repeat(65),
+        }),
+      },
     });
     expect(mainnetDomainOnSepolia.status).toBe(400);
   });
