@@ -69,7 +69,7 @@ export function donateBodyHtml(): string {
     "<h2>For agents</h2>",
     '<p>An agent can fund the board with the same HTTP client it already uses: <code>POST /v1/donate</code> answers an unpaid call with '
       + 'a <code>402</code> and a <code>PAYMENT-REQUIRED</code> header (x402 v2), and returns a <code>PAYMENT-RESPONSE</code> receipt after the payment '
-      + "settles. The minimum is $1 of USDC on Base. A replayed payment settles once. The route is off until x402 is enabled; until then it answers 404 like any unknown route.</p>",
+      + "settles. The minimum is $1 of USDC on Base. A replayed payment settles once. The route is live on Base mainnet: an unpaid POST answers 402 with the challenge, not 404.</p>",
     `<p class="donate-fine">Fixed amounts as scannable payment codes (EIP-681 against the verified Base USDC contract):</p>`,
     `<ul class="donate-prices">${priceRows}</ul>`,
   ].join("");

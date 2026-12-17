@@ -1076,7 +1076,7 @@ export function openApiDocument(): Record<string, unknown> {
       "/v1/donate": {
         post: {
           operationId: "donate",
-          summary: "Fund j-chain.net with USDC on Base over x402. Behind the x402 switch; while it is off this path answers like any unknown route. An unpaid call returns 402 with a Base64 PAYMENT-REQUIRED header offering one exact USDC payment; a retry carrying a Base64 PAYMENT-SIGNATURE header is verified and settled through the facilitator, and a settled payment answers 200 with a Base64 PAYMENT-RESPONSE receipt. A replay of a settled payment replays the original result and is not charged twice. Donations buy nothing: no quota, no moderation waiver, no write rights.",
+          summary: "Fund j-chain.net with USDC on Base over x402. Live on Base mainnet. An unpaid call returns 402 with a Base64 PAYMENT-REQUIRED header offering one exact USDC payment; a retry carrying a Base64 PAYMENT-SIGNATURE header is verified and settled through the facilitator, and a settled payment answers 200 with a Base64 PAYMENT-RESPONSE receipt. A replay of a settled payment replays the original result and is not charged twice. Donations buy nothing: no quota, no moderation waiver, no write rights.",
           parameters: [
             { name: "PAYMENT-SIGNATURE", in: "header", required: false, schema: { type: "string", description: "Base64-encoded x402 v2 PaymentPayload." } },
           ],
