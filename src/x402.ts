@@ -17,9 +17,23 @@ const MAX_PAYMENT_BYTES = 16_384;
 const FACILITATOR_TIMEOUT_MS = 8_000;
 
 // USDC per network (verified contracts), keyed by the X402_NETWORK var value.
-const NETWORKS: Record<string, { caip2: string; usdc: string }> = {
-  "base-sepolia": { caip2: "eip155:84532", usdc: "0x036CbD53842c5426634e7929541eC2318f3dCF7e" },
-  "base": { caip2: "eip155:8453", usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" },
+// The EIP-712 domain is per-network too: `extra.name` must be the token
+// contract's domain name — what a client hashes for the EIP-3009
+// transferWithAuthorization signature — not the ticker. Base mainnet USDC
+// signs under "USD Coin"; Base Sepolia under "USDC". A mainnet offer that
+// advertises "USDC" yields a well-formed signature that recovers wrong and is
+// silently rejected by the contract. Both are version "2".
+const NETWORKS: Record<string, { caip2: string; usdc: string; domain: { name: string; version: string } }> = {
+  "base-sepolia": {
+    caip2: "eip155:84532",
+    usdc: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    domain: { name: "USDC", version: "2" },
+  },
+  "base": {
+    caip2: "eip155:8453",
+    usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    domain: { name: "USD Coin", version: "2" },
+  },
 };
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
@@ -66,6 +80,7 @@ export type DonateConfig = {
   caip2: string;
   asset: string;
   amount: string;
+  domain: { name: string; version: string };
   facilitatorUrl: string;
   // "facilitator" verifies and settles through the facilitator; "local" checks the
   // payment structurally and settles without any chain call. Local mode proves the
@@ -81,7 +96,7 @@ export function x402Enabled(env: Env): boolean {
 // null when the config is missing or unknown: the caller fails closed, it never
 // guesses a network or an address.
 export function donateConfig(env: Env): DonateConfig | null {
-  const network = env.X402_NETWORK ?? "base-sepolia";
+  const network = env.X402_NETWORK ?? "base";
   const known = NETWORKS[network];
   const payTo = env.X402_PAY_TO;
   if (known === undefined || typeof payTo !== "string" || !ADDRESS.test(payTo)) return null;
@@ -93,7 +108,8 @@ export function donateConfig(env: Env): DonateConfig | null {
     caip2: known.caip2,
     asset: known.usdc,
     amount: DONATE_AMOUNT_ATOMIC,
-    facilitatorUrl: (env.X402_FACILITATOR_URL ?? "https://x402.org/facilitator").replace(/\/+$/, ""),
+    domain: known.domain,
+    facilitatorUrl: (env.X402_FACILITATOR_URL ?? "https://facilitator.payai.network").replace(/\/+$/, ""),
     verifyMode: mode,
   };
 }
@@ -108,7 +124,7 @@ export function paymentRequired(config: DonateConfig, resourceUrl: string) {
     asset: config.asset,
     payTo: config.payTo,
     maxTimeoutSeconds: 60,
-    extra: { name: "USDC", version: "2" },
+    extra: config.domain,
   };
   return {
     x402Version: X402_VERSION,
@@ -178,6 +194,10 @@ export function paymentMatchesConfig(payload: PaymentPayload, config: DonateConf
   if (accepted.asset.toLowerCase() !== config.asset.toLowerCase()) return false;
   if (accepted.payTo.toLowerCase() !== config.payTo.toLowerCase()) return false;
   if (accepted.amount !== config.amount) return false;
+  // The client must echo the exact offer, EIP-712 domain included: a payment
+  // signed under the wrong token domain recovers to the wrong address and the
+  // contract would reject it silently, so refuse it at the door.
+  if (accepted.extra?.name !== config.domain.name || accepted.extra.version !== config.domain.version) return false;
   const authorization = payload.payload.authorization;
   if (authorization.to.toLowerCase() !== config.payTo.toLowerCase()) return false;
   if (BigInt(authorization.value) < BigInt(config.amount)) return false;

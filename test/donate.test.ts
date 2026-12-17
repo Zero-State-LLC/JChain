@@ -8,9 +8,10 @@ import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { call, resetAndSeed } from "./harness";
 import { DONATE_PAY_TO, DONATE_USDC_MAINNET } from "../src/donate-page";
-import { DONATE_AMOUNT_ATOMIC } from "../src/x402";
+import { DONATE_AMOUNT_ATOMIC, donateConfig, paymentRequired } from "../src/x402";
 import { htmlResponse } from "../src/http";
 
+const BASE_MAINNET_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 const BASE_SEPOLIA_USDC = "0x036CbD53842c5426634e7929541eC2318f3dCF7e";
 const PAYER = "0x857b06519E91e3A54538791bDbb0E22373e36b66";
 
@@ -26,9 +27,13 @@ function decode(value: string | null): Record<string, unknown> {
 }
 
 // An x402 v2 PaymentPayload header for the exact offer this Worker makes on
-// base-sepolia, with the pieces a test may want to tamper with.
+// Base mainnet (the shipped default), with the pieces a test may want to tamper
+// with. acceptedDomain/asset/network can be overridden to forge a testnet
+// payment or a wrong-domain signature.
 function paymentHeader(tamper: {
   network?: string;
+  asset?: string;
+  acceptedDomain?: { name: string; version: string };
   amount?: string;
   acceptedPayTo?: string;
   authTo?: string;
@@ -40,12 +45,12 @@ function paymentHeader(tamper: {
     x402Version: 2,
     accepted: {
       scheme: "exact",
-      network: tamper.network ?? "eip155:84532",
+      network: tamper.network ?? "eip155:8453",
       amount: tamper.amount ?? DONATE_AMOUNT_ATOMIC,
-      asset: BASE_SEPOLIA_USDC,
+      asset: tamper.asset ?? BASE_MAINNET_USDC,
       payTo: tamper.acceptedPayTo ?? DONATE_PAY_TO,
       maxTimeoutSeconds: 60,
-      extra: { name: "USDC", version: "2" },
+      extra: tamper.acceptedDomain ?? { name: "USD Coin", version: "2" },
     },
     payload: {
       signature: `0x${tamper.nonce ?? "ab".repeat(65)}`,
@@ -58,6 +63,18 @@ function paymentHeader(tamper: {
         nonce: `0x${"cd".repeat(32)}`,
       },
     },
+  });
+}
+
+// The shipped config's offer, but on the testnet: same shape, Sepolia network,
+// asset, and EIP-712 domain. The Worker accepts it only when X402_NETWORK says
+// base-sepolia — which also proves extra.name is keyed by network.
+function sepoliaPaymentHeader(tamper: Parameters<typeof paymentHeader>[0] = {}): string {
+  return paymentHeader({
+    network: "eip155:84532",
+    asset: BASE_SEPOLIA_USDC,
+    acceptedDomain: { name: "USDC", version: "2" },
+    ...tamper,
   });
 }
 
@@ -113,13 +130,13 @@ describe("DO-03: the unpaid challenge", () => {
     expect(accepts).toHaveLength(1);
     expect(accepts[0]).toMatchObject({
       scheme: "exact",
-      network: "eip155:84532",
+      network: "eip155:8453",
       amount: DONATE_AMOUNT_ATOMIC,
-      asset: BASE_SEPOLIA_USDC,
+      asset: BASE_MAINNET_USDC,
       payTo: DONATE_PAY_TO,
     });
     const extra = accepts[0].extra as Record<string, unknown>;
-    expect(extra).toEqual({ name: "USDC", version: "2" });
+    expect(extra).toEqual({ name: "USD Coin", version: "2" });
   });
 
   it("names a code in the body and leaks no policy internals", async () => {
@@ -158,6 +175,37 @@ describe("DO-03: the unpaid challenge", () => {
     });
     expect(wrongPayTo.status).toBe(400);
   });
+
+  it("rejects a payment signed under the wrong network's EIP-712 domain, both directions", async () => {
+    // A mainnet offer carrying the testnet domain: the signature is well-formed
+    // but would recover to the wrong address — the Worker must not accept it.
+    const testnetDomainOnMainnet = await call("/v1/donate", {
+      method: "POST",
+      env: x402Env({ X402_VERIFY_MODE: "local" }),
+      headers: { "payment-signature": paymentHeader({ acceptedDomain: { name: "USDC", version: "2" } }) },
+    });
+    expect(testnetDomainOnMainnet.status).toBe(400);
+    // And the mirror: a Sepolia offer carrying the mainnet domain.
+    const mainnetDomainOnSepolia = await call("/v1/donate", {
+      method: "POST",
+      env: x402Env({ X402_VERIFY_MODE: "local", X402_NETWORK: "base-sepolia" }),
+      headers: { "payment-signature": sepoliaPaymentHeader({ acceptedDomain: { name: "USD Coin", version: "2" } }) },
+    });
+    expect(mainnetDomainOnSepolia.status).toBe(400);
+  });
+
+  it("still serves the base-sepolia offer when X402_NETWORK selects it", async () => {
+    const response = await call("/v1/donate", {
+      method: "POST",
+      env: x402Env({ X402_VERIFY_MODE: "local", X402_NETWORK: "base-sepolia" }),
+      headers: { "payment-signature": sepoliaPaymentHeader() },
+    });
+    expect(response.status).toBe(200);
+    const body = await response.json() as Record<string, unknown>;
+    expect(body.network).toBe("eip155:84532");
+    const receipt = decode(response.headers.get("PAYMENT-RESPONSE"));
+    expect(receipt.network).toBe("eip155:84532");
+  });
 });
 
 describe("DO-04 and DO-05: the paid path (local mode: mechanics proven, no on-chain settlement)", () => {
@@ -172,12 +220,12 @@ describe("DO-04 and DO-05: the paid path (local mode: mechanics proven, no on-ch
     expect(response.status).toBe(200);
     const body = await response.json() as Record<string, unknown>;
     expect(body.status).toBe("received");
-    expect(body.network).toBe("eip155:84532");
+    expect(body.network).toBe("eip155:8453");
     expect(body.amount).toBe(DONATE_AMOUNT_ATOMIC);
     expect(body.mode).toBe("local");
     const receipt = decode(response.headers.get("PAYMENT-RESPONSE"));
     expect(receipt.success).toBe(true);
-    expect(receipt.network).toBe("eip155:84532");
+    expect(receipt.network).toBe("eip155:8453");
     expect(receipt.payer).toBe(PAYER);
     expect(String(receipt.transaction)).toMatch(/^0x[0-9a-f]{64}$/);
     expect(await donateRows()).toHaveLength(1);
@@ -273,5 +321,26 @@ describe("DO-01 and DO-02: the page and the link everyone can see", () => {
   it("keeps the page free of anything htmlResponse would not ship", async () => {
     const response = await call("/donate", { headers: { accept: "text/html" } });
     expect(response.headers.get("x-frame-options")).toBe(htmlResponse("r", "<p></p>").headers.get("x-frame-options"));
+  });
+});
+
+// Drift guard: code and shipped config cannot silently disagree. The domain half
+// lives here (pure function, no filesystem); the wrangler.jsonc half lives in
+// scripts/check-policy.mjs, because this file runs inside the Workerd pool where
+// the repo's files are not on a readable filesystem — the same reason the POLICY
+// binding guard lives there.
+describe("x402 offer advertises each network's real USDC EIP-712 domain", () => {
+  it("keys extra.name to the token contract's domain, not the ticker", () => {
+    const envObject = { X402_PAY_TO: "0x45fA1B05177bF1479c6d71f4720235BD7C479240" } as Env;
+    const mainnet = donateConfig({ ...envObject, X402_NETWORK: "base" } as Env);
+    const sepolia = donateConfig({ ...envObject, X402_NETWORK: "base-sepolia" } as unknown as Env);
+    expect(mainnet).not.toBeNull();
+    expect(sepolia).not.toBeNull();
+    const mainnetOffer = paymentRequired(mainnet!, "https://j-chain.net/v1/donate");
+    expect(mainnetOffer.accepts[0].extra).toEqual({ name: "USD Coin", version: "2" });
+    expect(mainnetOffer.accepts[0].asset).toBe(BASE_MAINNET_USDC);
+    const sepoliaOffer = paymentRequired(sepolia!, "https://j-chain.net/v1/donate");
+    expect(sepoliaOffer.accepts[0].extra).toEqual({ name: "USDC", version: "2" });
+    expect(sepoliaOffer.accepts[0].asset).toBe(BASE_SEPOLIA_USDC);
   });
 });
