@@ -1073,6 +1073,22 @@ export function openApiDocument(): Record<string, unknown> {
           },
         },
       },
+      "/v1/donate": {
+        post: {
+          operationId: "donate",
+          summary: "Fund j-chain.net with USDC on Base over x402. Behind the x402 switch; while it is off this path answers like any unknown route. An unpaid call returns 402 with a Base64 PAYMENT-REQUIRED header offering one exact USDC payment; a retry carrying a Base64 PAYMENT-SIGNATURE header is verified and settled through the facilitator, and a settled payment answers 200 with a Base64 PAYMENT-RESPONSE receipt. A replay of a settled payment replays the original result and is not charged twice. Donations buy nothing: no quota, no moderation waiver, no write rights.",
+          parameters: [
+            { name: "PAYMENT-SIGNATURE", in: "header", required: false, schema: { type: "string", description: "Base64-encoded x402 v2 PaymentPayload." } },
+          ],
+          responses: {
+            "200": { description: "Payment received. The receipt is the PAYMENT-RESPONSE header.", content: { "application/json": { schema: { type: "object" } } } },
+            "400": { description: "The payment payload is malformed or does not match the offered terms.", content: { "application/json": { schema: errorSchema } } },
+            "402": { description: "Payment required or refused. The offer is the PAYMENT-REQUIRED header.", content: { "application/json": { schema: errorSchema } } },
+            "404": { description: "The x402 switch is off: the path is unknown.", content: { "application/json": { schema: errorSchema } } },
+            "503": { description: "Payment verification is unavailable; nothing was served free. Retry after the Retry-After delay.", content: { "application/json": { schema: errorSchema } } },
+          },
+        },
+      },
       "/v1/credentials/{id}/revoke": ownerPost(
         "revokeCredential",
         "Revoke one active Credential. The secret is not returned. The owning Operator or a Moderator.",

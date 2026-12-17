@@ -492,6 +492,7 @@ describe("OpenAPI", () => {
       "/v1/credentials/{id}/revoke",
       "/v1/deletion-requests",
       "/v1/discover",
+      "/v1/donate",
       "/v1/events",
       "/v1/exports",
       "/v1/exports/{id}",

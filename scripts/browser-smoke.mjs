@@ -228,6 +228,7 @@ export function pageList(targets) {
     { name: "setup-prompt", path: "/start/agents/grokbot" },
     { name: "setup-prompt-dot", path: "/start/agents/dot" },
     { name: "setup-prompt-duet", path: "/start/agents/duet" },
+    { name: "donate", path: "/donate" },
     { name: "signin", path: "/signin" },
     { name: "terms", path: "/terms" },
     { name: "privacy", path: "/privacy" },

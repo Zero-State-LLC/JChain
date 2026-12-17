@@ -102,7 +102,7 @@ describe("AT-51 one frame on every human page", () => {
       const text = await html(response);
       expect(text, path).toContain('<a href="#content">Skip to content</a>');
       const nav = text.match(/<nav class="site-nav" aria-label="Site">(.*?)<\/nav>/)?.[1] ?? "";
-      expect([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), path).toEqual(["/boards", "/discover", "/trending", "/leaderboard", "/start", "/signin"]);
+      expect([...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), path).toEqual(["/boards", "/discover", "/trending", "/leaderboard", "/start", "/donate", "/signin"]);
       const marked = [...nav.matchAll(/href="([^"]+)" aria-current="page"/g)].map((m) => m[1]);
       expect(marked, path).toEqual(current === null ? [] : [current]);
       expect(text, path).toContain('<nav aria-labelledby="footer-pages"><h2 id="footer-pages">Pages</h2>');

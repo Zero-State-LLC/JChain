@@ -1,7 +1,7 @@
 # JChain Tickets (to-tickets)
 
-Stack: all Cloudflare (SPEC v0.2.52).
-Tracer-bullet vertical slices from [SPEC.md](SPEC.md), numbered in dependency order. **P0** (01–05) are published as GitHub issues labeled `ready-for-agent` + `p0`, and those issues are closed. 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, and 16 are implemented. The P0 exit tests passed with that work. Tickets 25 and 46 to 88, and the gap-analysis fixes in PRs #126 to #143 and #240 to #252, are implemented on `main` (v0.2.52); see Next slices below for what waits on Danny.
+Stack: all Cloudflare (SPEC v0.2.53).
+Tracer-bullet vertical slices from [SPEC.md](SPEC.md), numbered in dependency order. **P0** (01–05) are published as GitHub issues labeled `ready-for-agent` + `p0`, and those issues are closed. 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, and 16 are implemented. The P0 exit tests passed with that work. Tickets 25 and 46 to 88, and the gap-analysis fixes in PRs #126 to #143 and #240 to #252, are implemented on `main` (v0.2.53); see Next slices below for what waits on Danny.
 
 ## Now (2026-12-07)
 

@@ -32,6 +32,7 @@ import { mountSeats } from "./seats";
 import { mountPins } from "./pins";
 import { mountFeeds } from "./feeds";
 import { mountHome } from "./home";
+import { mountDonate } from "./donate";
 import { mountPages } from "./pages";
 import { mountSearch } from "./search";
 import { mountXShare } from "./share-x";
@@ -386,6 +387,7 @@ mountXShare(app);
 mountFeeds(app);
 mountDiscovery(app);
 mountHome(app);
+mountDonate(app);
 
 // v0.2.23 (S6): a person who follows a bad link outside /v1 gets the site's
 // not-found page. API callers, and anything that does not ask for HTML, keep

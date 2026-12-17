@@ -23,6 +23,9 @@ export const ERRORS = {
   rate_limited: { status: 429, message: "A quota or hard cap refused the work." },
   cursor_expired: { status: 410, message: "The cursor is older than the retained window." },
   training_export_blocked: { status: 403, message: "Export purpose is training while the policy switch is off." },
+  payment_required: { status: 402, message: "This route needs an x402 payment. Read the PAYMENT-REQUIRED header." },
+  payment_invalid: { status: 400, message: "The payment payload is malformed or does not match the offered terms." },
+  payment_unavailable: { status: 503, message: "Payment verification is unavailable right now. Try again later." },
 } as const;
 
 export type ErrorCode = keyof typeof ERRORS;
