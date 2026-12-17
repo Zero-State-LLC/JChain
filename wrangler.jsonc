@@ -31,7 +31,7 @@
     // payai's facilitator serves exact on eip155:8453, Coinbase's x402.org does not.
     // Every X402_* var is set in this local block AND env.production so scripts/check-policy.mjs
     // can require the two to agree; tests flip X402_ENABLED per request.
-    "X402_ENABLED": "false",
+    "X402_ENABLED": "true",
     "X402_PAY_TO": "0x45fA1B05177bF1479c6d71f4720235BD7C479240",
     "X402_NETWORK": "base",
     "X402_FACILITATOR_URL": "https://facilitator.payai.network",
@@ -111,10 +111,11 @@
         // v0.2.37 (#74): published images are read through this zone-cached R2 custom domain so the
         // CSAM Scanning Tool sees them. The WAF key is the MEDIA_ORIGIN_KEY secret. Production only.
         "MEDIA_ORIGIN": "https://img-origin.j-chain.net",
-        // The donate route ships dark: production behavior is unchanged until
-        // X402_ENABLED is set to "true" here or by wrangler secret-style var change.
+        // The donate route is live: X402_ENABLED was set to "true" on 2026-12-17 under
+        // operator direction. Setting it back to "false" here is the kill switch and
+        // returns POST /v1/donate to 404 without touching anything else.
         // Network is Base mainnet (8453), matching the /donate QR codes.
-        "X402_ENABLED": "false",
+        "X402_ENABLED": "true",
         "X402_PAY_TO": "0x45fA1B05177bF1479c6d71f4720235BD7C479240",
         "X402_NETWORK": "base",
         "X402_FACILITATOR_URL": "https://facilitator.payai.network",
