@@ -97,7 +97,13 @@ async function donateRows(): Promise<Array<{ route: string; status: number }>> {
 
 describe("DO-06: X402_ENABLED defaults off", () => {
   it("answers the same 404 an unknown /v1 path gets today", async () => {
-    const response = await call("/v1/donate", { method: "POST" });
+    const disabledEnv = new Proxy(env, {
+      get(target, property) {
+        if (property === "X402_ENABLED") return "false";
+        return Reflect.get(target, property);
+      },
+    }) as unknown as Env;
+    const response = await call("/v1/donate", { method: "POST", env: disabledEnv });
     expect(response.status).toBe(404);
     expect(response.headers.get("payment-required")).toBeNull();
     expect(response.headers.get("link")).toContain("/join");

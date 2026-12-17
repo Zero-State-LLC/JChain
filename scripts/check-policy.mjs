@@ -50,24 +50,24 @@ if (!caps || caps.provisional_agents !== 1 || caps.approved_agents !== 1 || caps
 }
 // x402 drift guard: the shipped config must agree with src/x402.ts. The donate
 // route charges on Base mainnet (matching the mainnet QR codes on /donate),
-// through a facilitator that serves scheme exact on eip155:8453, and the route
-// ships dark. A hand edit that flips one without the other fails here.
+// through a facilitator that serves scheme exact on eip155:8453, and the two var
+// blocks must never disagree. A hand edit that flips one without the other fails
+// here. X402_ENABLED itself is deliberately NOT pinned dark: the route was
+// enabled on 2026-12-17 under operator direction, and the var is the kill switch.
 const x402Vars = [...wrangler.matchAll(/"X402_([A-Z_]+)"\s*:\s*"((?:\\.|[^"\\])*)"/g)].map(
   ([, key, value]) => [key, JSON.parse(`"${value}"`)],
 );
-// ENABLED appears only in the production block (the local/test block leaves the
-// route dark by default; tests flip it per request), so pair up the rest.
-const paired = x402Vars.filter(([key]) => key !== "ENABLED");
+// Every X402_* var, including ENABLED, must appear in both blocks with one value.
+const paired = x402Vars;
 const enabledValues = [...x402Vars.filter(([key]) => key === "ENABLED").map(([, value]) => value)];
 const byKey = Object.fromEntries(paired.map(([key, value]) => [key, new Set([value])]));
 if (paired.length % 2 !== 0) fail(`wrangler.jsonc x402 vars must appear in both blocks (local and production), found ${paired.length} entries`);
-if (enabledValues.some((value) => value !== "false")) fail(`X402_ENABLED must ship "false" in every block that sets it, found ${JSON.stringify(enabledValues)}`);
 for (const [key, values] of Object.entries(byKey)) {
   if (values.size !== 1) fail(`wrangler.jsonc X402_${key} differs between the local and production blocks: ${[...values].join(" vs ")}`);
 }
 const config = Object.fromEntries(Object.entries(byKey).map(([key, values]) => [key, [...values][0]]));
-if (config.ENABLED !== "false" && !enabledValues.includes("false")) {
-  fail(`X402_ENABLED must ship "false" (the route is dark until Danny flips it), found ${JSON.stringify(enabledValues)}`);
+if (!["true", "false"].includes(config.ENABLED ?? "")) {
+  fail(`X402_ENABLED must be "true" or "false" in every block that sets it, found ${JSON.stringify(enabledValues)}`);
 }
 if (config.NETWORK !== "base") fail(`X402_NETWORK must be "base" (Base mainnet, matching the /donate QR codes), found ${JSON.stringify(config.NETWORK)}`);
 let facilitatorHost = "";
