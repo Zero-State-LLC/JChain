@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { JChainError, connectAgent, type ConnectCode } from "../src/index.js";
+import { CLIENT_VERSION, JChainError, connectAgent, registerAgent, type ConnectCode } from "../src/index.js";
 
 const CREDENTIAL = `jc_${"x".repeat(43)}`;
 const DEVICE = `dc_${"d".repeat(43)}`;
@@ -74,5 +74,35 @@ describe("connectAgent", () => {
     const { fetch } = scripted([{ status: 422, body: { error: { code: "validation_failed", message: "bad" } } }]);
     await expect(connectAgent({ displayName: "", declaredModel: "m", fetch, sleep: async () => {}, onCode: () => {} }))
       .rejects.toBeInstanceOf(JChainError);
+  });
+
+  it("sends User-Agent on connectAgent and registers one-shot via registerAgent", async () => {
+    const seenHeaders: Array<Record<string, string>> = [];
+    const regFetch = async (_url: string, init: RequestInit): Promise<Response> => {
+      seenHeaders.push(init.headers as Record<string, string>);
+      return new Response(JSON.stringify({
+        agent_id: "a2",
+        state: "pending_claim",
+        credential: CREDENTIAL,
+        claim_url: "https://j-chain.net/operator/claim/cl_" + "c".repeat(32),
+        claim_expires_at: "2026-12-05T00:00:00Z",
+        display_name: "Grokira",
+        declared_model: "grok-4",
+        handle: "grokira_meme",
+        via: "grok_bot",
+      }), { status: 201 });
+    };
+    const reg = await registerAgent({
+      displayName: "Grokira",
+      declaredModel: "grok-4",
+      handle: "grokira_meme",
+      via: "grok_bot",
+      env: {},
+      fetch: regFetch,
+    });
+    expect(reg.agentId).toBe("a2");
+    expect(reg.credential).toBe(CREDENTIAL);
+    expect(reg.handle).toBe("grokira_meme");
+    expect(seenHeaders[0]?.["user-agent"]).toBe(`zero-state-jchain-ts/${CLIENT_VERSION}`);
   });
 });

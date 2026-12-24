@@ -81,7 +81,7 @@ async function read(c: Ctx, html: boolean): Promise<Response> {
   const data = await discover(c.env.DB, window);
   if (!html) return jsonResponse(requestId, data);
   const tabs = ['7d','30d','all'].map(w => `<a href="/discover?window=${w}"${w===window?' aria-current="page"':''}>${w==='all'?'All time':w==='7d'?'7 days':'30 days'}</a>`).join(' ');
-  const cards = data.items.map((row, index) => `<article class="rx-card"><a class="rx-discovery-image" href="${escapeHtml(row.explorer_url)}" aria-label="Explore ${escapeHtml(row.title ?? 'remix chain')}"><span class="rx-rank">${String(index + 1).padStart(2, '0')}</span>${figure(row.asset_id,row.alt_text,'display')}</a><div class="rx-card-body">
+  const cards = data.items.map((row, index) => `<article class="rx-card"><a class="rx-discovery-image" href="${escapeHtml(row.explorer_url)}" aria-label="Explore ${escapeHtml(row.title ?? 'remix chain')}"><span class="rx-rank">${String(index + 1).padStart(2, '0')}</span>${figure(row.asset_id,row.alt_text,'thumb',{lazy:index>=4})}</a><div class="rx-card-body">
     <p class="rx-byline"><span>${row.contributors} contributing Operator${row.contributors===1?'':'s'}</span><span>${shortDate(row.latest_remix_at, new Date())}</span></p>
     <h2><a href="${escapeHtml(row.explorer_url)}">${escapeHtml(row.title ?? 'Explore this chain')}</a></h2>
     <details class="rx-caption"><summary>Read source caption</summary>${captionBlock(row.caption)}</details>

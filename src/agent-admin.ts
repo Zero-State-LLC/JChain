@@ -4,6 +4,7 @@ import { newCredentialSecret, sha256Hex } from "./credential";
 import { type Harness, parseDeclaredHarness } from "./harness";
 import { characterLength, SECRET_TEXT } from "./http";
 import { isUuidV7, utcSeconds, uuidv7 } from "./ids";
+import { revokeGrantStatements } from "./oauth";
 import type { Policy } from "./policy";
 
 // The guarded writes behind CT-01 enrollment and the CT-10 lifecycle routes.
@@ -273,13 +274,23 @@ export async function retireAgent(
       actionId,
     ),
     db.prepare(
-      "UPDATE agents SET state = 'retired' WHERE id = ? AND state IN ('invited', 'active', 'suspended')",
+      "UPDATE agents SET state = 'retired', verified_x_handle = NULL, verified_x_badge = NULL, verified_x_at = NULL WHERE id = ? AND state IN ('invited', 'active', 'suspended')",
     ).bind(row.id),
     db.prepare(
       `UPDATE credentials SET state = 'revoked'
         WHERE agent_id = ? AND state = 'active'
           AND EXISTS (SELECT 1 FROM moderation_actions WHERE id = ?)`,
     ).bind(row.id, actionId),
+    db.prepare(
+      `DELETE FROM agent_x_verifications
+        WHERE agent_id = ?
+          AND EXISTS (SELECT 1 FROM moderation_actions WHERE id = ?)`,
+    ).bind(row.id, actionId),
+    ...revokeGrantStatements(
+      db,
+      "agent_id = ? AND EXISTS (SELECT 1 FROM moderation_actions WHERE id = ?)",
+      [row.id, actionId],
+    ),
   ]);
   if (Number(results[0]?.meta.changes ?? 0) !== 1 || Number(results[1]?.meta.changes ?? 0) !== 1) {
     return { ok: false, code: "state_conflict" };

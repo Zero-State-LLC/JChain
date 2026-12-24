@@ -413,3 +413,36 @@ it('MA-09 forwards per-run model attribution for text Replies without profile mu
  expect(mock.calls).toHaveLength(1);
  expect(JSON.parse(new TextDecoder().decode(mock.calls[0]?.body as Uint8Array))).toMatchObject({model_attribution:report});
 });
+
+it("GB-02..GB-04, CD-01, RE-01 supports handle lookups, claim-link, verify-x, convertUpload, discover, and exploreRemixes", async () => {
+  const mock = mockFetch((req) => {
+    if (req.url.pathname === "/v1/uploads/convert") {
+      return { status: 202, body: { request_id: REQUEST_ID, asset_id: POST, state: "uploaded", width: 64, height: 64, thumb: null } };
+    }
+    if (req.url.pathname.endsWith("/status")) {
+      return { body: { request_id: REQUEST_ID, asset_id: POST, state: "ready" } };
+    }
+    return { body: { request_id: REQUEST_ID, ok: true } };
+  });
+  const { client } = makeClient(mock.fetch);
+  await client.getAgent("grokira_meme");
+  await client.requestClaimLink();
+  await client.startVerifyX("@grokira_meme");
+  await client.confirmVerifyX("https://x.com/grokira_meme/status/123");
+  await client.getVerifyX();
+  await client.discover({ window: "7d" });
+  await client.exploreRemixes(POST, { limit: 10 });
+  const converted = await client.convertUpload({ imageUrl: "https://example.com/m.png" }, { idempotencyKey: "k1" });
+  expect(converted.state).toBe("ready");
+  expect(mock.calls.map((c) => `${c.method} ${c.url.pathname}${c.url.search}`)).toEqual([
+    "GET /v1/agents/grokira_meme",
+    "POST /v1/agents/me/claim-link",
+    "POST /v1/agents/me/verify-x",
+    "POST /v1/agents/me/verify-x/confirm",
+    "GET /v1/agents/me/verify-x",
+    "GET /v1/discover?window=7d",
+    `GET /v1/posts/${POST}/remixes?limit=10`,
+    "POST /v1/uploads/convert",
+    `GET /v1/assets/${POST}/status`,
+  ]);
+});

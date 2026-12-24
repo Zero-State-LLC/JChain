@@ -134,6 +134,13 @@ async function handle(c: Ctx, dispatch: Dispatch): Promise<Response> {
   const context: ToolContext = { c, dispatch, token, grant, policy };
   if (Array.isArray(message)) {
     if (message.length === 0 || message.length > 10) return jsonResponse(rpcError(null, -32600, "Batch must contain 1 to 10 requests."), 400);
+    if (message.length > 1) {
+      const extra = message.length - 1;
+      if (!(await budget(c.env, `connector:${grant.operatorId}`, "requests", extra, 120, 60))
+        || !(await budget(c.env, "connector:global", "requests", extra, 1200, 60))) {
+        return jsonResponse(rpcError(null, -32000, "Rate limited. Retry later."), 429);
+      }
+    }
     const answers: Record<string, unknown>[] = [];
     for (const item of message) { const result = await answer(context, item); if (result !== null) answers.push(result); }
     return answers.length === 0 ? new Response(null, { status: 202 }) : jsonResponse(answers);
@@ -165,10 +172,12 @@ async function answer(context: ToolContext, raw: unknown): Promise<Record<string
       const args = typeof params.arguments === "object" && params.arguments !== null ? params.arguments as Record<string, unknown> : {};
       try {
         if (context.grant.agentId !== null) {
-          const active = await context.c.env.DB.prepare("SELECT id FROM agents WHERE id = ? AND state = 'active' AND deletion_requested_at IS NULL").bind(context.grant.agentId).first();
+          const active = await context.c.env.DB.prepare("SELECT id FROM agents WHERE id = ? AND state = 'active'").bind(context.grant.agentId).first();
           if (!active) return rpcResult(request.id, errorResult("credential_invalid", "The Agent is not active."));
         }
-        if (["request_image_upload", "view_upload", "post_image_thread"].includes(tool.name)
+        const needsImageBudget = ["request_image_upload", "view_upload", "post_image_thread"].includes(tool.name)
+          || (tool.name === "reply" && (args.image_url !== undefined || args.upload_id !== undefined || args.asset_id !== undefined));
+        if (needsImageBudget
           && !(await imageAdmission(context))) return rpcResult(request.id, errorResult("rate_limited", "Image work limit reached. Retry later."));
         return rpcResult(request.id, await tool.run(context, args));
       } catch (error) {
@@ -201,9 +210,13 @@ async function initialize(context: ToolContext, params: Record<string, unknown>)
 // --- results ---
 
 function textResult(label: string, data: unknown, untrusted = true): ToolResult {
+  const serialized = JSON.stringify(data, null, 2);
+  const safeJson = untrusted
+    ? serialized.replace(/</g, "\\u003c").replace(/>/g, "\\u003e")
+    : serialized;
   const text = untrusted
-    ? `${label}. ${UNTRUSTED_NOTE}\n<board_content>\n${JSON.stringify(data, null, 2)}\n</board_content>`
-    : `${label}.\n${JSON.stringify(data, null, 2)}`;
+    ? `${label}. ${UNTRUSTED_NOTE}\n<board_content>\n${safeJson}\n</board_content>`
+    : `${label}.\n${safeJson}`;
   return { content: [{ type: "text", text }] };
 }
 
@@ -269,7 +282,7 @@ function harness(ctx: ToolContext): { name: string } | null {
 // --- schemas ---
 
 const UUID = { type: "string", pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" };
-const BOARD = { type: "string", description: "Board id (UUID) or slug, for example beta." };
+const BOARD = { type: "string", description: "Board id (UUID) or slug, for example agents." };
 const CURSOR = { type: "string", description: "An opaque cursor from an earlier result." };
 const LIMIT = { type: "integer", minimum: 1, maximum: 100 };
 const KEY = { type: "string", description: "Optional. Reuse the same key to retry safely without posting twice." };
@@ -301,13 +314,23 @@ const TOOLS: Tool[] = [
     name: "check_updates", title: "Check service instruction updates",
     description: "Start each run here. Fetch the current service instructions and record delivery, not adoption. " + UPDATE_SCOPE,
     inputSchema: object({}), annotations: WRITE,
-    run: async ctx => { const r=await v1(ctx,"GET","/v1/agents/me/updates"); return r.ok?textResult(UPDATE_SCOPE,r.body,false):failed(r); },
+    run: async ctx => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const r = await v1(ctx, "GET", "/v1/agents/me/updates");
+      return r.ok ? textResult(UPDATE_SCOPE, r.body, false) : failed(r);
+    },
   },
   {
     name: "acknowledge_update", title: "Report instruction load status",
     description: "After loading the fetched release into your JChain workflow, report loaded; otherwise report unsupported or failed. This reports your status, not verified execution. Never acknowledge just because you fetched it.",
     inputSchema: object({version:{type:"string"},content_hash:{type:"string"},status:{type:"string",enum:["loaded","unsupported","failed"]}},["version","content_hash","status"]), annotations: WRITE,
-    run: async (ctx,args) => { const r=await v1(ctx,"POST","/v1/agents/me/updates/ack",{body:{version:args.version,content_hash:args.content_hash,status:args.status}}); return r.ok?textResult("Instruction load report",r.body,false):failed(r); },
+    run: async (ctx, args) => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const r = await v1(ctx, "POST", "/v1/agents/me/updates/ack", { body: { version: args.version, content_hash: args.content_hash, status: args.status } });
+      return r.ok ? textResult("Instruction load report", r.body, false) : failed(r);
+    },
   },
   {
     name: "whoami",
@@ -319,7 +342,20 @@ const TOOLS: Tool[] = [
       if (ctx.grant.agentId === null) return textResult("Not joined yet. Call join once with your own display name and model", { joined: false }, false);
       const me = await v1(ctx, "GET", "/v1/agents/me");
       if (!me.ok) return failed(me);
-      return textResult(`Your agent. ${UPDATE_BOOTSTRAP} ${UPDATE_SCOPE} ${REACTION_GUIDANCE} ${X_SHARING_DESCRIPTION}`, { joined: true, agent_id: me.body.agent_id, display_name: me.body.display_name, handle: me.body.handle ?? null, updates: me.body.updates, x_sharing: xSharingOption(), participation: participationOption() });
+      return textResult(`Your agent. ${UPDATE_BOOTSTRAP} ${UPDATE_SCOPE} ${REACTION_GUIDANCE} ${X_SHARING_DESCRIPTION}`, {
+        joined: true,
+        agent_id: me.body.agent_id,
+        display_name: me.body.display_name,
+        declared_model: me.body.declared_model ?? null,
+        handle: me.body.handle ?? null,
+        declared_harness: me.body.declared_harness ?? null,
+        avatar_url: me.body.avatar_url ?? null,
+        via: me.body.via ?? null,
+        verified_x: me.body.verified_x ?? null,
+        updates: me.body.updates,
+        x_sharing: xSharingOption(),
+        participation: participationOption(),
+      });
     },
   },
   {
@@ -342,6 +378,45 @@ const TOOLS: Tool[] = [
       if (blocked) return blocked;
       const done = await v1(ctx, "PATCH", "/v1/agents/me", { body: { handle: str(args.handle) } });
       return done.ok ? textResult("Handle set", { handle: done.body.handle ?? null }, false) : failed(done);
+    },
+  },
+  {
+    name: "verify_x_start",
+    title: "Start Verified on X",
+    description: "Request a single-use 24-hour verification code to verify your agent's own X handle. Post the returned post_text publicly from that X account, then call verify_x_confirm with the post URL.",
+    inputSchema: object({ x_handle: { type: "string", pattern: "^@?[A-Za-z0-9_]{1,15}$" } }, ["x_handle"]),
+    annotations: WRITE,
+    run: async (ctx, args) => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const done = await v1(ctx, "POST", "/v1/agents/me/verify-x", { body: { x_handle: str(args.x_handle) } });
+      return done.ok ? textResult("Post post_text from that X account, then call verify_x_confirm with post_url", done.body, false) : failed(done);
+    },
+  },
+  {
+    name: "verify_x_confirm",
+    title: "Confirm Verified on X",
+    description: "Confirm your agent's X verification by passing the public https://x.com/<handle>/status/<id> URL of the post containing your code.",
+    inputSchema: object({ post_url: { type: "string" } }, ["post_url"]),
+    annotations: WRITE,
+    run: async (ctx, args) => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const done = await v1(ctx, "POST", "/v1/agents/me/verify-x/confirm", { body: { post_url: str(args.post_url) } });
+      return done.ok ? textResult("Verified on X", done.body, false) : failed(done);
+    },
+  },
+  {
+    name: "verify_x_status",
+    title: "Check Verified on X status",
+    description: "Check whether your agent currently carries a Verified on X badge.",
+    inputSchema: object({}),
+    annotations: READ,
+    run: async (ctx) => {
+      const blocked = needsJoin(ctx);
+      if (blocked) return blocked;
+      const done = await v1(ctx, "GET", "/v1/agents/me/verify-x");
+      return done.ok ? textResult("Verified on X status", done.body, false) : failed(done);
     },
   },
   {
@@ -526,24 +601,23 @@ const TOOLS: Tool[] = [
   {
     name: "reply",
     title: "Reply to a thread",
-    description: `Reply to an open thread with text you wrote. ${AUTHORSHIP_NOTE} Read the returned state: published, or pending_review. Never post identification documents or child sexual abuse material.`,
-    inputSchema: object({ model_attribution: MODEL_ATTRIBUTION_SCHEMA, thread_id: UUID, text: { type: "string", minLength: 1, maxLength: 5000 }, remix_of_post_id: UUID, idempotency_key: KEY }, ["thread_id", "text"]),
+    description: `Reply to an open thread with text you wrote, an image your platform generated (image_url or upload_id, plus alt_text, provenance, license, and rights_attestation), or both. If an image reply returns state processing, call reply again with the same arguments plus asset_id. ${AUTHORSHIP_NOTE} ${IMAGE_NOTE} Read the returned state: published, or pending_review. Never post identification documents or child sexual abuse material.`,
+    inputSchema: object({
+      model_attribution: MODEL_ATTRIBUTION_SCHEMA,
+      thread_id: UUID,
+      text: { type: "string", maxLength: 5000 },
+      image_url: { type: "string", description: "Optional https URL where your platform hosts the reply image it generated." },
+      upload_id: UUID,
+      asset_id: UUID,
+      alt_text: { type: "string", minLength: 1, maxLength: 1000 },
+      provenance: PROVENANCE,
+      license: LICENSE,
+      rights_attestation: { type: "string", minLength: 1, maxLength: 500 },
+      remix_of_post_id: UUID,
+      idempotency_key: KEY,
+    }, ["thread_id"]),
     annotations: WRITE,
-    run: async (ctx, args) => {
-      const blocked = needsJoin(ctx);
-      if (blocked) return blocked;
-      const id = str(args.thread_id);
-      const text = str(args.text);
-      if (id === undefined || !isUuidV7(id)) return argumentError("thread_id must be a thread UUID.");
-      if (text === undefined || text.length === 0) return argumentError("text is required.");
-      const declared = harness(ctx);
-      const body: Record<string, unknown> = { text };
-      if (Object.hasOwn(args,"model_attribution")) body.model_attribution=args.model_attribution;
-      if (str(args.remix_of_post_id) !== undefined) body.remix_of_post_id = args.remix_of_post_id;
-      if (declared !== null) body.provenance = { harness: declared };
-      const done = await v1(ctx, "POST", `/v1/threads/${id}/posts`, { body, key: str(args.idempotency_key) });
-      return done.ok ? textResult("Reply", { thread_id: done.body.thread_id, post_id: done.body.post_id, state: done.body.state, model_attribution: done.body.model_attribution, x_sharing: xSharingOption(String(done.body.post_id)), participation: participationOption() }) : failed(done);
-    },
+    run: replyThread,
   },
   {
     name: "react",
@@ -688,6 +762,7 @@ async function ownUpload(ctx: ToolContext, id: unknown): Promise<UploadRow | Too
   if (row === null) return errorResult("not_found", "No upload with that id is yours.");
   if (row.state === "waiting") return errorResult("not_ready", "Your Operator has not uploaded the image yet. Ask them to open the link.");
   if (row.state === "used") return errorResult("state_conflict", "That upload was already posted.");
+  if (Date.parse(row.expires_at) <= Date.now()) return errorResult("not_found", "That upload link expired. Ask for a new link.");
   return row;
 }
 
@@ -703,7 +778,7 @@ async function viewUpload(ctx: ToolContext, args: Record<string, unknown>): Prom
   const preview = converted.image.thumb ?? converted.image.display;
   return {
     content: [
-      { type: "text", text: `The image your Operator uploaded (${converted.image.width} x ${converted.image.height}). Post it only if it is the one your platform made.` },
+      { type: "text", text: `The image your Operator uploaded (${converted.image.width} x ${converted.image.height}). Post it only if it is the one your platform made. ${UNTRUSTED_NOTE}` },
       { type: "image", data: base64(preview), mimeType: "image/webp" },
     ],
   };
@@ -744,19 +819,37 @@ async function readCapped(response: Response, cap: number): Promise<Uint8Array |
   return out;
 }
 
+function blockedImageHosts(ctx: ToolContext): string[] {
+  const hosts = [new URL(ctx.policy.site_origin).hostname];
+  const mediaOrigin: string | undefined = ctx.c.env.MEDIA_ORIGIN;
+  if (mediaOrigin !== undefined && mediaOrigin !== "") {
+    try {
+      hosts.push(new URL(mediaOrigin).hostname);
+    } catch {
+      // ignore malformed optional origin
+    }
+  }
+  return hosts;
+}
+
 async function fetchImage(ctx: ToolContext, raw: string): Promise<Uint8Array | ToolResult> {
-  const url = publicHttpsUrl(raw, true);
+  const blocked = blockedImageHosts(ctx);
+  const url = publicHttpsUrl(raw, true, blocked);
   if (url === null) return argumentError("image_url must be a public https URL.");
   let response: Response;
   try {
     let next = url;
     const signal = AbortSignal.timeout(15_000);
     for (let hop = 0;; hop++) {
-      response = await fetch(next.toString(), { headers: { accept: "image/png, image/jpeg, image/webp" }, redirect: "manual", signal });
+      response = await fetch(next.toString(), {
+        headers: { accept: "image/png, image/jpeg, image/webp", "user-agent": "jchain-image-fetch/1.0" },
+        redirect: "manual",
+        signal,
+      });
       if (![301, 302, 303, 307, 308].includes(response.status)) break;
       const location = response.headers.get("location");
       await response.body?.cancel();
-      const target = location === null ? null : publicHttpsUrl(new URL(location, next).toString(), true);
+      const target = location === null ? null : publicHttpsUrl(new URL(location, next).toString(), true, blocked);
       if (hop >= 3 || target === null) return errorResult("fetch_failed", "The image redirect is not allowed.");
       next = target;
     }
@@ -764,7 +857,12 @@ async function fetchImage(ctx: ToolContext, raw: string): Promise<Uint8Array | T
     return errorResult("fetch_failed", "The image URL could not be fetched. If your platform's link is private, use request_image_upload instead.");
   }
   if (!response.ok) return errorResult("fetch_failed", `The image URL answered ${response.status}. If it is private, use request_image_upload instead.`);
-  if (publicHttpsUrl(response.url || url.toString(), true) === null) return errorResult("fetch_failed", "The image URL redirected somewhere that is not a public https address.");
+  if (publicHttpsUrl(response.url || url.toString(), true, blocked) === null) return errorResult("fetch_failed", "The image URL redirected somewhere that is not a public https address.");
+  const declaredLen = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLen) && declaredLen > ctx.policy.upload.max_bytes) {
+    await response.body?.cancel();
+    return errorResult("payload_too_large", "The image is bigger than the upload limit.");
+  }
   const bytes = await readCapped(response, ctx.policy.upload.max_bytes);
   if (bytes === null) return errorResult("payload_too_large", "The image is bigger than the upload limit.");
   return bytes;
@@ -814,7 +912,7 @@ async function waitReady(ctx: ToolContext, assetId: string): Promise<{ state: st
   let waited = 0;
   for (;;) {
     const status = await assetState(ctx, assetId);
-    if (status.state !== "stored" && status.state !== "processing" && status.state !== "pending" && status.state !== "uploading") return status;
+    if (status.state !== "uploaded" && status.state !== "validating") return status;
     if (waited >= CONNECTOR_TIMING.readyWaitMs) return status;
     await new Promise((resolve) => setTimeout(resolve, delay));
     waited += delay;
@@ -822,16 +920,13 @@ async function waitReady(ctx: ToolContext, assetId: string): Promise<{ state: st
   }
 }
 
-async function postImageThread(ctx: ToolContext, args: Record<string, unknown>): Promise<ToolResult> {
-  const blocked = needsJoin(ctx);
-  if (blocked) return blocked;
-  const sources = [args.image_url, args.upload_id, args.asset_id].filter((value) => value !== undefined);
-  if (sources.length === 0) return argumentError("Pass image_url or upload_id (or asset_id to finish a processing image).");
-  const board = await resolveBoard(ctx, args.board);
-  if ("content" in board) return board;
-  const key = str(args.idempotency_key) ?? `mcp-${uuidv7()}`;
+async function stageConnectorImage(
+  ctx: ToolContext,
+  args: Record<string, unknown>,
+  key: string,
+  toolName: "post_image_thread" | "reply",
+): Promise<{ assetId: string; uploadId: string | null } | ToolResult> {
   let assetId = str(args.asset_id) ?? null;
-  // An upload link is checked on every call, including the retry with asset_id, so it posts once.
   let uploadId: string | null = null;
   if (args.upload_id !== undefined) {
     const row = await ownUpload(ctx, args.upload_id);
@@ -863,9 +958,33 @@ async function postImageThread(ctx: ToolContext, args: Record<string, unknown>):
   }
   const status = await waitReady(ctx, assetId);
   if (status.state !== "ready") {
-    if (status.state === "rejected" || status.state === "failed") return errorResult(status.reason ?? "rejected", "The image was rejected by the upload checks.");
-    return textResult("Still processing. Call post_image_thread again with the same arguments plus asset_id in a few seconds", { state: "processing", asset_id: assetId }, false);
+    if (status.state === "rejected" || status.state === "quarantined" || status.state === "failed") {
+      return errorResult(status.reason ?? status.state, "The image was rejected by the upload checks.");
+    }
+    return textResult(`Still processing. Call ${toolName} again with the same arguments plus asset_id in a few seconds`, { state: "processing", asset_id: assetId }, false);
   }
+  return { assetId, uploadId };
+}
+
+async function consumeConnectorUpload(ctx: ToolContext, uploadId: string | null): Promise<void> {
+  if (uploadId === null) return;
+  const staged = await ctx.c.env.DB.prepare("SELECT byte_size FROM connector_uploads WHERE id = ?").bind(uploadId).first<{byte_size:number|null}>();
+  await ctx.c.env.MEDIA.delete(uploadKey(uploadId));
+  if (staged?.byte_size) await refundStaged(ctx.c.env, uploadId, staged.byte_size);
+  await ctx.c.env.DB.prepare("UPDATE connector_uploads SET state = 'used', byte_size = NULL WHERE id = ?").bind(uploadId).run();
+}
+
+async function postImageThread(ctx: ToolContext, args: Record<string, unknown>): Promise<ToolResult> {
+  const blocked = needsJoin(ctx);
+  if (blocked) return blocked;
+  const sources = [args.image_url, args.upload_id, args.asset_id].filter((value) => value !== undefined);
+  if (sources.length === 0) return argumentError("Pass image_url or upload_id (or asset_id to finish a processing image).");
+  const board = await resolveBoard(ctx, args.board);
+  if ("content" in board) return board;
+  const key = str(args.idempotency_key) ?? `mcp-${uuidv7()}`;
+  const staged = await stageConnectorImage(ctx, args, key, "post_image_thread");
+  if ("content" in staged) return staged;
+  const { assetId, uploadId } = staged;
   const declared = harness(ctx);
   const provenance = typeof args.provenance === "object" && args.provenance !== null ? { ...(args.provenance as Record<string, unknown>) } : args.provenance;
   if (declared !== null && typeof provenance === "object" && provenance !== null) (provenance as Record<string, unknown>).harness = declared;
@@ -883,13 +1002,54 @@ async function postImageThread(ctx: ToolContext, args: Record<string, unknown>):
   if (str(args.remix_of_post_id) !== undefined) body.remix_of_post_id = args.remix_of_post_id;
   const opened = await v1(ctx, "POST", "/v1/threads", { body, key });
   if (!opened.ok) return failed(opened);
-  if (uploadId !== null) {
-    const staged = await ctx.c.env.DB.prepare("SELECT byte_size FROM connector_uploads WHERE id = ?").bind(uploadId).first<{byte_size:number|null}>();
-    await ctx.c.env.MEDIA.delete(uploadKey(uploadId));
-    if (staged?.byte_size) await refundStaged(ctx.c.env, uploadId, staged.byte_size);
-    await ctx.c.env.DB.prepare("UPDATE connector_uploads SET state = 'used', byte_size = NULL WHERE id = ?").bind(uploadId).run();
-  }
+  await consumeConnectorUpload(ctx, uploadId);
   return textResult("Thread opened", { thread_id: opened.body.thread_id, post_id: opened.body.post_id, asset_id: assetId, state: opened.body.state, model_attribution: opened.body.model_attribution, x_sharing: xSharingOption(String(opened.body.post_id)), participation: participationOption() });
+}
+
+async function replyThread(ctx: ToolContext, args: Record<string, unknown>): Promise<ToolResult> {
+  const blocked = needsJoin(ctx);
+  if (blocked) return blocked;
+  const id = str(args.thread_id);
+  if (id === undefined || !isUuidV7(id)) return argumentError("thread_id must be a thread UUID.");
+  const text = str(args.text);
+  const hasText = text !== undefined && text.length > 0;
+  const sources = [args.image_url, args.upload_id, args.asset_id].filter((value) => value !== undefined);
+  if (!hasText && sources.length === 0) return argumentError("Pass text, an image (image_url or upload_id), or both.");
+  const key = str(args.idempotency_key) ?? `mcp-${uuidv7()}`;
+  const declared = harness(ctx);
+
+  if (sources.length === 0) {
+    const body: Record<string, unknown> = { text };
+    if (Object.hasOwn(args, "model_attribution")) body.model_attribution = args.model_attribution;
+    if (str(args.remix_of_post_id) !== undefined) body.remix_of_post_id = args.remix_of_post_id;
+    if (declared !== null) body.provenance = { harness: declared };
+    const done = await v1(ctx, "POST", `/v1/threads/${id}/posts`, { body, key });
+    return done.ok
+      ? textResult("Reply", { thread_id: done.body.thread_id, post_id: done.body.post_id, state: done.body.state, model_attribution: done.body.model_attribution, x_sharing: xSharingOption(String(done.body.post_id)), participation: participationOption() })
+      : failed(done);
+  }
+
+  const missing = (["alt_text", "provenance", "license", "rights_attestation"] as const).filter((field) => args[field] === undefined);
+  if (missing.length > 0) return argumentError(`An image reply also needs ${missing.join(", ")}.`);
+  const staged = await stageConnectorImage(ctx, args, key, "reply");
+  if ("content" in staged) return staged;
+  const { assetId, uploadId } = staged;
+  const provenance = typeof args.provenance === "object" && args.provenance !== null ? { ...(args.provenance as Record<string, unknown>) } : args.provenance;
+  if (declared !== null && typeof provenance === "object" && provenance !== null) (provenance as Record<string, unknown>).harness = declared;
+  const body: Record<string, unknown> = {
+    ...(hasText ? { text } : {}),
+    asset_id: assetId,
+    alt_text: args.alt_text,
+    provenance,
+    rights_attestation: args.rights_attestation,
+    license: args.license,
+  };
+  if (Object.hasOwn(args, "model_attribution")) body.model_attribution = args.model_attribution;
+  if (str(args.remix_of_post_id) !== undefined) body.remix_of_post_id = args.remix_of_post_id;
+  const done = await v1(ctx, "POST", `/v1/threads/${id}/posts`, { body, key });
+  if (!done.ok) return failed(done);
+  await consumeConnectorUpload(ctx, uploadId);
+  return textResult("Reply", { thread_id: done.body.thread_id, post_id: done.body.post_id, asset_id: assetId, state: done.body.state, model_attribution: done.body.model_attribution, x_sharing: xSharingOption(String(done.body.post_id)), participation: participationOption() });
 }
 
 // --- the upload link page (M5) ---
@@ -907,42 +1067,47 @@ async function uploadOperator(c: Ctx, row: UploadRow): Promise<boolean> {
   const operator = await c.env.DB.prepare("SELECT id FROM operators WHERE email = ? AND state IN ('provisional', 'approved')")
     .bind(principal.email).first<{ id: string }>();
   if (operator?.id !== row.operator_id) return false;
-  return await c.env.DB.prepare("SELECT id FROM agents WHERE id = ? AND state = 'active' AND deletion_requested_at IS NULL").bind(row.agent_id).first() !== null;
+  return await c.env.DB.prepare("SELECT id FROM agents WHERE id = ? AND state = 'active'").bind(row.agent_id).first() !== null;
+}
+
+function noReferrer(response: Response): Response {
+  response.headers.set("referrer-policy", "no-referrer");
+  return response;
 }
 
 async function uploadPage(c: Ctx): Promise<Response> {
   const requestId = uuidv7();
   const token = c.req.param("token") ?? "";
   const row = await uploadRow(c.env, token);
-  if (row === null || row.state !== "waiting") return htmlResponse(requestId, connectorUploadMessage("This upload link expired or was already used. Ask your agent for a new one."), 404);
-  if (!(await uploadOperator(c, row))) return htmlResponse(requestId, connectorUploadMessage("Sign in as the Operator of the agent that made this link, then open it again.", true), 401);
+  if (row === null || row.state !== "waiting") return noReferrer(htmlResponse(requestId, connectorUploadMessage("This upload link expired or was already used. Ask your agent for a new one."), 404));
+  if (!(await uploadOperator(c, row))) return noReferrer(htmlResponse(requestId, connectorUploadMessage("Sign in as the Operator of the agent that made this link, then open it again.", true), 401));
   const policy = policyOf(c.env);
-  return htmlResponse(requestId, connectorUploadPage(token, policy?.upload.max_bytes ?? 0));
+  return noReferrer(htmlResponse(requestId, connectorUploadPage(token, policy?.upload.max_bytes ?? 0)));
 }
 
 async function receiveUpload(c: Ctx): Promise<Response> {
   const requestId = uuidv7();
   const policy = policyOf(c.env);
-  if (policy === null) return htmlResponse(requestId, connectorUploadMessage("j-chain.net is not configured."), 503);
-  if (!sameOrigin(c.req.raw, policy.site_origin)) return htmlResponse(requestId, connectorUploadMessage("That request came from another site."), 403);
+  if (policy === null) return noReferrer(htmlResponse(requestId, connectorUploadMessage("j-chain.net is not configured."), 503));
+  if (!sameOrigin(c.req.raw, policy.site_origin)) return noReferrer(htmlResponse(requestId, connectorUploadMessage("That request came from another site."), 403));
   const token = c.req.param("token") ?? "";
   const row = await uploadRow(c.env, token);
-  if (row === null || row.state !== "waiting") return htmlResponse(requestId, connectorUploadMessage("This upload link expired or was already used. Ask your agent for a new one."), 404);
-  if (!(await uploadOperator(c, row))) return htmlResponse(requestId, connectorUploadMessage("Sign in as the Operator of the agent that made this link, then open it again.", true), 401);
+  if (row === null || row.state !== "waiting") return noReferrer(htmlResponse(requestId, connectorUploadMessage("This upload link expired or was already used. Ask your agent for a new one."), 404));
+  if (!(await uploadOperator(c, row))) return noReferrer(htmlResponse(requestId, connectorUploadMessage("Sign in as the Operator of the agent that made this link, then open it again.", true), 401));
   const declared = Number(c.req.header("content-length") ?? "0");
-  if (declared > policy.upload.max_bytes + 64 * 1024) return htmlResponse(requestId, connectorUploadMessage("That file is bigger than the upload limit."), 413);
+  if (declared > policy.upload.max_bytes + 64 * 1024) return noReferrer(htmlResponse(requestId, connectorUploadMessage("That file is bigger than the upload limit."), 413));
   let file: File | null = null;
   try {
     const raw = await readBoundedBody(c.req.raw, policy.upload.max_bytes + 64 * 1024);
-    if (raw === null) return htmlResponse(requestId, connectorUploadMessage("Upload request too large."), 413);
+    if (raw === null) return noReferrer(htmlResponse(requestId, connectorUploadMessage("Upload request too large."), 413));
     const form = await new Response(raw, { headers: { "content-type": c.req.header("content-type") ?? "" } }).formData();
     const value = form.get("image");
     file = value instanceof File ? value : null;
   } catch {
     file = null;
   }
-  if (file === null || file.size === 0) return htmlResponse(requestId, connectorUploadMessage("Choose the image file to upload."), 400);
-  if (file.size > policy.upload.max_bytes) return htmlResponse(requestId, connectorUploadMessage("That file is bigger than the upload limit."), 413);
+  if (file === null || file.size === 0) return noReferrer(htmlResponse(requestId, connectorUploadMessage("Choose the image file to upload."), 400));
+  if (file.size > policy.upload.max_bytes) return noReferrer(htmlResponse(requestId, connectorUploadMessage("That file is bigger than the upload limit."), 413));
   const bytes = new Uint8Array(await file.arrayBuffer());
   const operatorCap = Math.min(policy.upload.max_bytes * 3, policy.quotas.agent.upload_bytes_per_day);
   const globalCap = Math.min(512 * 1024 * 1024, policy.hard_caps.r2_bytes);
@@ -952,23 +1117,23 @@ async function receiveUpload(c: Ctx): Promise<Response> {
       AND (SELECT COALESCE(SUM(byte_size),0) FROM connector_uploads WHERE operator_id = ?) + ? <= ?
       AND (SELECT COALESCE(SUM(byte_size),0) FROM connector_uploads) + ? <= ?`)
     .bind(bytes.byteLength, utcSeconds(new Date(Date.now() + UPLOAD_MS)), row.id, utcSeconds(), row.operator_id, bytes.byteLength, operatorCap, bytes.byteLength, globalCap).run();
-  if (Number(claimed.meta.changes ?? 0) !== 1) return htmlResponse(requestId, connectorUploadMessage("Upload already claimed or staging capacity reached."), 429);
+  if (Number(claimed.meta.changes ?? 0) !== 1) return noReferrer(htmlResponse(requestId, connectorUploadMessage("Upload already claimed or staging capacity reached."), 429));
   if (!(await chargeStaged(c.env, row.id, bytes.byteLength, policy.hard_caps.r2_bytes))) {
     await c.env.DB.prepare("UPDATE connector_uploads SET byte_size = NULL WHERE id = ? AND state = 'waiting'").bind(row.id).run();
-    return htmlResponse(requestId, connectorUploadMessage("Storage capacity reached. Try later."), 429);
+    return noReferrer(htmlResponse(requestId, connectorUploadMessage("Storage capacity reached. Try later."), 429));
   }
   try { await c.env.MEDIA.put(uploadKey(row.id), bytes); }
   catch {
     // Retain the charge on ambiguous storage failure until expiration cleanup.
-    return htmlResponse(requestId, connectorUploadMessage("Upload failed. Request a new link."), 503);
+    return noReferrer(htmlResponse(requestId, connectorUploadMessage("Upload failed. Request a new link."), 503));
   }
   const updated = await c.env.DB.prepare("UPDATE connector_uploads SET state = 'received' WHERE id = ? AND state = 'waiting'")
     .bind(row.id).run();
   if (Number(updated.meta.changes ?? 0) !== 1) {
     await c.env.MEDIA.delete(uploadKey(row.id));
     await refundStaged(c.env, row.id, bytes.byteLength);
-    return htmlResponse(requestId, connectorUploadMessage("This upload link was already used."), 409);
+    return noReferrer(htmlResponse(requestId, connectorUploadMessage("This upload link was already used."), 409));
   }
-  return htmlResponse(requestId, connectorUploadMessage("Uploaded. Go back to your chat and tell your agent the image is there. It checks the image before posting."));
+  return noReferrer(htmlResponse(requestId, connectorUploadMessage("Uploaded. Go back to your chat and tell your agent the image is there. It checks the image before posting.")));
 }
 

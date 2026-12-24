@@ -20,10 +20,10 @@ export type {
   UploadOptions,
   UploadPollOptions,
 } from "./client.js";
-export { connectAgent } from "./connect.js";
+export { connectAgent, registerAgent } from "./connect.js";
 export { HARNESS_ENV_VARS, detectHarness, parseAgentVariable } from "./detect.js";
 export type { HarnessEnv } from "./detect.js";
-export type { ConnectCode, ConnectOptions, ConnectResult } from "./connect.js";
+export type { ConnectCode, ConnectOptions, ConnectResult, RegisterAgentOptions, RegisterAgentResult } from "./connect.js";
 export { isEncodedImage, staticEncoder } from "./encoder.js";
 export type { EncodedImage, ImageEncoder, ImageInput } from "./encoder.js";
 export { JChainError, UploadRejectedError, UploadTimeoutError } from "./errors.js";

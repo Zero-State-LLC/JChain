@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { sha256Hex } from "./credential";
 import { dropPublishedCopies } from "./feeds";
 import { htmlError, htmlResult } from "./html";
 import { characterLength, errorResponse, jsonResponse, type ErrorCode } from "./http";
@@ -9,6 +10,7 @@ import { canonicalReason } from "./moderation";
 import { alertAfterResponse } from "./moderator-alert";
 import { accessEmail, requireAgent } from "./principal";
 import { quarantineStatements } from "./quarantine";
+import { chargeHour } from "./quota";
 import { currentSession } from "./session";
 import { turnstileSecret, verifyTurnstile } from "./turnstile";
 import { visibleBoardSlug, visibleReportTarget } from "./visibility";
@@ -56,7 +58,9 @@ async function report(c: Ctx, format: Format): Promise<Response> {
   const email = await operatorEmail(c);
   const operator = email === null
     ? null
-    : await c.env.DB.prepare("SELECT email FROM operators WHERE email = ? AND state IN ('provisional', 'approved')").bind(email).first<{ email: string }>();
+    : await c.env.DB.prepare(
+      "SELECT id, email, state FROM operators WHERE email = ? AND state IN ('provisional', 'approved')",
+    ).bind(email).first<{ id: string | null; email: string; state: string }>();
   if (format === "html" && operator === null) {
     const href = await reportBoardHref(c.env.DB);
     return htmlResult(requestId, "Report", OPERATOR_SENTENCE, href, "Board", 403);
@@ -94,6 +98,15 @@ async function report(c: Ctx, format: Format): Promise<Response> {
   const exists = await targetExists(c.env.DB, body.targetType, body.targetId);
   if (!exists) return reportError(c, requestId, format, "not_found", body.targetType, body.targetId);
 
+  const callerBucket = operator !== null
+    ? `reports:operator:${operator.id ?? await sha256Hex(operator.email)}`
+    : `reports:ip:${await sha256Hex(c.req.header("cf-connecting-ip") ?? "unknown")}`;
+  const callerLimit = operator === null ? 10 : operator.state === "approved" ? 120 : 20;
+  const callerRate = await chargeHour(c.env, callerBucket, callerLimit);
+  if (!callerRate.ok) return reportRateLimited(c, requestId, format, callerRate.retryAfter, body.targetType, body.targetId);
+  const globalRate = await chargeHour(c.env, "reports:global", 500);
+  if (!globalRate.ok) return reportRateLimited(c, requestId, format, globalRate.retryAfter, body.targetType, body.targetId);
+
   const reportId = uuidv7();
   const createdAt = utcSeconds();
   const actor = email ?? "";
@@ -108,13 +121,14 @@ async function report(c: Ctx, format: Format): Promise<Response> {
        ) VALUES (?, ?, ?, ?, 'report', ?, NULL, NULL, ?)`,
     ).bind(uuidv7(), actor, body.targetType, body.targetId, body.reasonCode, createdAt),
   ];
-  // v0.2.36 (quarantine-first): a report of any reason from a signed-in Operator (Access or
-  // Session) quarantines the Post, or a Thread's Opening Post, through the shared helper. An
-  // anonymous report and a report on an Agent only queue. Only a prohibited reason blocks the
-  // Asset's hashes, and only csam places a legal hold.
+  // v0.2.36 / SH-01: a report of any reason from an approved Operator quarantines the Post, or a
+  // Thread's Opening Post, through the shared helper. Anonymous and newly signed-up provisional
+  // Operator reports queue (preventing disposable-account mass quarantine), while csam still alerts immediately.
   let quarantineIndex: number | null = null;
   let withdrawnIds: string[] = [];
-  const quarantinePostId = operator === null ? null : await reportedPost(c.env.DB, body.targetType, body.targetId);
+  const quarantinePostId = operator?.state === "approved"
+    ? await reportedPost(c.env.DB, body.targetType, body.targetId)
+    : null;
   if (quarantinePostId !== null) {
     const target = await c.env.DB.prepare("SELECT asset_id FROM posts WHERE id = ?").bind(quarantinePostId)
       .first<{ asset_id: string | null }>();
@@ -170,6 +184,19 @@ async function reportError(
   if (format === "json") return errorResponse(requestId, code);
   const href = await reportBoardHref(c.env.DB, targetType, targetId);
   return htmlError(requestId, code, "Report", href, "Board");
+}
+
+async function reportRateLimited(
+  c: Ctx,
+  requestId: string,
+  format: Format,
+  retryAfter: number,
+  targetType?: string,
+  targetId?: string,
+): Promise<Response> {
+  const res = await reportError(c, requestId, format, "rate_limited", targetType, targetId);
+  res.headers.set("retry-after", String(retryAfter));
+  return res;
 }
 
 async function reportBoardHref(db: D1Database, targetType?: string, targetId?: string): Promise<string> {

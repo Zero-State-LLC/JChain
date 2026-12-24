@@ -8,7 +8,7 @@ import {
   type ReasonCode,
 } from "./asset-pipeline";
 import { newUploadToken, sha256Hex, sha256HexBytes } from "./credential";
-import { ERRORS, type ErrorCode, bytesResponse, errorResponse, isValidRunId, jsonResponse } from "./http";
+import { ERRORS, type ErrorCode, errorResponse, isValidRunId, jsonResponse } from "./http";
 import { canonicalJson, idempotencyInsert, readIdempotency } from "./idempotency";
 import { hoursAhead, isUuidV7, utcSeconds, uuidv7 } from "./ids";
 import { MEDIA_SOURCE_HEADER, type OriginRead, fallbackSource, mediaOriginOf, quarantineMediaMatch, readFromOrigin } from "./media-origin";
@@ -341,6 +341,10 @@ async function assetContent(c: Ctx): Promise<Response> {
     if (published === "allow") return publishedResponse(c, requestId, assetId, variant);
     return errorResponse(requestId, reader.error);
   }
+  if (reader.kind === "anonymous") {
+    if (published === "allow") return publishedResponse(c, requestId, assetId, variant);
+    return errorResponse(requestId, published);
+  }
   const decision = await projectAsset(c.env.DB, assetId, reader);
   if (decision !== "allow") return errorResponse(requestId, decision);
   if (published === "allow") return publishedResponse(c, requestId, assetId, variant);
@@ -362,11 +366,16 @@ async function publishedResponse(
   let read: OriginRead | null = null;
   if (origin !== null) {
     read = await readFromOrigin(origin, assetId, variant);
-    if (read.kind === "bytes") {
-      const response = bytesResponse(requestId, read.bytes, "image/webp");
-      response.headers.set("cache-control", PUBLIC_CACHE);
-      response.headers.set(MEDIA_SOURCE_HEADER, `origin-${read.cacheStatus}`);
-      return response;
+    if (read.kind === "stream") {
+      return new Response(read.body, {
+        status: 200,
+        headers: {
+          "content-type": "image/webp",
+          "x-request-id": requestId,
+          "cache-control": PUBLIC_CACHE,
+          [MEDIA_SOURCE_HEADER]: `origin-${read.cacheStatus}`,
+        },
+      });
     }
     if (read.kind === "missing") return errorResponse(requestId, "not_found");
     if (read.kind === "blocked") {
@@ -400,10 +409,15 @@ async function derivativeResponse(
 ): Promise<Response> {
   const object = await env.MEDIA.get(derivativeKey(assetId, variant));
   if (!object) return errorResponse(requestId, "not_found");
-  const response = bytesResponse(requestId, new Uint8Array(await object.arrayBuffer()), "image/webp");
-  response.headers.set("cache-control", cacheControl);
-  response.headers.set(MEDIA_SOURCE_HEADER, "r2");
-  return response;
+  return new Response(object.body, {
+    status: 200,
+    headers: {
+      "content-type": "image/webp",
+      "x-request-id": requestId,
+      "cache-control": cacheControl,
+      [MEDIA_SOURCE_HEADER]: "r2",
+    },
+  });
 }
 
 type Reservation = {

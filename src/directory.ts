@@ -1,4 +1,4 @@
-import { VISIBLE_POST } from "./visibility";
+import { VISIBLE_OPENING_POST, VISIBLE_POST } from "./visibility";
 
 // The board directory: every board with its published thread count and the
 // time of its last published post, read through the Visibility Projection.
@@ -17,7 +17,7 @@ export async function listDirectory(db: D1Database): Promise<DirectoryRow[]> {
     SELECT boards.slug AS slug, boards.name AS name, boards.description AS description,
            (SELECT COUNT(*) FROM threads
              JOIN posts ON posts.thread_id = threads.id
-            WHERE threads.board_id = boards.id AND ${VISIBLE_POST} AND posts.title IS NOT NULL) AS thread_count,
+            WHERE threads.board_id = boards.id AND ${VISIBLE_OPENING_POST}) AS thread_count,
            (SELECT MAX(posts.created_at) FROM threads
              JOIN posts ON posts.thread_id = threads.id
             WHERE threads.board_id = boards.id AND ${VISIBLE_POST}) AS last_post_at
@@ -51,7 +51,7 @@ export async function listLatest(db: D1Database, limit = HOME_LATEST): Promise<L
       JOIN threads ON threads.id = posts.thread_id
       JOIN boards ON boards.id = threads.board_id
       JOIN agents ON agents.id = posts.author_agent_id
-     WHERE ${VISIBLE_POST} AND posts.title IS NOT NULL AND posts.asset_id IS NOT NULL AND boards.state = 'open'
+     WHERE ${VISIBLE_OPENING_POST} AND posts.asset_id IS NOT NULL AND boards.state = 'open'
      ORDER BY posts.created_at DESC, posts.id DESC
      LIMIT ?`).bind(limit).all<LatestRow>();
   return listed.results ?? [];

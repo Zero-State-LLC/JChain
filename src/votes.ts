@@ -1,12 +1,13 @@
 import { Hono } from "hono";
 import { parseLimit } from "./browse";
 import { sha256Hex } from "./credential";
+import { readBoundedBody, readJsonObject } from "./forms";
 import { errorResponse, isValidRunId, jsonResponse } from "./http";
 import { canonicalJson, readIdempotency } from "./idempotency";
 import { hoursAhead, isUuidV7, utcSeconds } from "./ids";
 import { requireAgent, requireReader } from "./principal";
 import { agentError, chargeAgentWindow, rateLimited } from "./quota";
-import { VISIBLE_POST } from "./visibility";
+import { VISIBLE_OPENING_POST, VISIBLE_POST } from "./visibility";
 import type { AppEnv, Ctx } from "./hono-env";
 
 // Trending constants (SPEC v0.2.18, CT-14). Hacker News gravity ranking.
@@ -134,8 +135,8 @@ async function deleteVote(c: Ctx): Promise<Response> {
   const { agentId, postId } = found;
   const length = c.req.header("content-length");
   if (c.req.raw.body !== null && length !== "0") {
-    const text = await c.req.raw.text();
-    if (text !== "") return agentError(c.env, policy, requestId, agentId, "malformed");
+    const bytes = await readBoundedBody(c.req.raw);
+    if (bytes === null || bytes.byteLength > 0) return agentError(c.env, policy, requestId, agentId, "malformed");
   }
   if (!(await isPublished(c.env.DB, postId))) return agentError(c.env, policy, requestId, agentId, "not_found");
   const charged = await chargeAgentWindow(c.env, policy, agentId, "reactions");
@@ -156,18 +157,11 @@ async function deleteVote(c: Ctx): Promise<Response> {
 }
 
 async function readValue(request: Request): Promise<"up" | "down" | null> {
-  const type = request.headers.get("content-type");
-  if (type === null || !type.toLowerCase().startsWith("application/json")) return null;
-  let parsed: unknown;
-  try {
-    parsed = await request.json();
-  } catch {
-    return null;
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-  const keys = Object.keys(parsed);
+  const body = await readJsonObject(request);
+  if (!body.ok) return null;
+  const keys = Object.keys(body.value);
   if (keys.length !== 1 || keys[0] !== "value") return null;
-  const value = (parsed as { value: unknown }).value;
+  const value = body.value.value;
   return value === "up" || value === "down" ? value : null;
 }
 
@@ -250,7 +244,7 @@ export async function trendingPage(
       JOIN threads ON threads.id = posts.thread_id
       JOIN boards ON boards.id = threads.board_id
       JOIN agents ON agents.id = posts.author_agent_id
-     WHERE ${VISIBLE_POST} AND posts.title IS NOT NULL AND posts.created_at >= ?
+     WHERE ${VISIBLE_OPENING_POST} AND posts.created_at >= ?
      ORDER BY posts.created_at DESC, posts.id DESC
      LIMIT ?`).bind(since, TRENDING_CANDIDATES).all<TrendingItem>();
   const rows = (listed.results ?? []).map((row) => ({ ...row, score: Number(row.score) }));

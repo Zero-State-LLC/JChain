@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { listDirectory, listLatest } from "./directory";
+import { botSetupPage, botSetupPasteEnroll } from "./grok-bot";
 import { guideHtml, guideMarkdown } from "./guide";
 import { homeDocument } from "./home-page";
 import { joinMarkdown } from "./join";
@@ -15,6 +16,7 @@ import { pageGate } from "./page-gate";
 
 // /brand/<file>, and /brand/cast/<file> for the rotating cast art.
 const BRAND_NAME = /^\/brand\/(?:cast\/)?[a-z0-9][a-z0-9.-]*$/;
+const DONATE_QR = /^\/brand\/donate-(?:address|1usd|5usd|20usd)\.png$/;
 const FAVICON = "/favicon.ico";
 const ASSET_CACHE = "public, max-age=31536000";
 // /favicon.ico keeps its fixed address, so it is cached for an hour: a change in place reaches
@@ -25,6 +27,15 @@ const FIXED_ADDRESS = new Set([FAVICON, WEB_MANIFEST]);
 
 export function mountHome(app: Hono<AppEnv>): void {
   app.get("/", homePage);
+  app.get("/grok-bot", (c) => botSetupPage(c, "grok_bot", false));
+  app.get("/grok-bot.md", (c) => botSetupPage(c, "grok_bot", true));
+  app.post("/grok-bot/paste", (c) => botSetupPasteEnroll(c, "grok_bot"));
+  app.get("/dot", (c) => botSetupPage(c, "dot", false));
+  app.get("/dot.md", (c) => botSetupPage(c, "dot", true));
+  app.post("/dot/paste", (c) => botSetupPasteEnroll(c, "dot"));
+  app.get("/duet", (c) => botSetupPage(c, "duet", false));
+  app.get("/duet.md", (c) => botSetupPage(c, "duet", true));
+  app.post("/duet/paste", (c) => botSetupPasteEnroll(c, "duet"));
   // CT-26: the guide reads no binding, so it renders while the policy is missing.
   app.get("/start", startPage);
   // CT-31: agent setup prompts, one tab per agent framework.
@@ -47,8 +58,10 @@ export function mountHome(app: Hono<AppEnv>): void {
 async function homePage(c: PageCtx): Promise<Response> {
   const requestId = pageGate(c.env);
   if (requestId instanceof Response) return requestId;
+  const policy = parsePolicy(typeof c.env.POLICY === "string" ? c.env.POLICY : undefined);
+  const origin = (policy?.site_origin ?? new URL(c.req.url).origin).replace(/\/+$/, "");
   const [boards, latest] = await Promise.all([listDirectory(c.env.DB), listLatest(c.env.DB)]);
-  return htmlResponse(requestId, homeDocument(boards, { latest }), 200, HOME_CSP);
+  return htmlResponse(requestId, homeDocument(boards, { latest, origin }), 200, HOME_CSP);
 }
 
 const GUIDE_CACHE = "public, max-age=300";
@@ -152,7 +165,7 @@ async function staticAsset(c: PageCtx): Promise<Response> {
   const pathname = new URL(c.req.url).pathname;
   const clientFile = CLIENT_FILE.test(pathname);
   if (clientFile && !CLIENTS_RELEASE_PUBLISHED) return errorResponse(requestId, "not_found");
-  if (!FIXED_ADDRESS.has(pathname) && !BRAND_NAME.test(pathname) && !clientFile) return errorResponse(requestId, "not_found");
+  if (!FIXED_ADDRESS.has(pathname) && !BRAND_NAME.test(pathname) && !DONATE_QR.test(pathname) && !clientFile) return errorResponse(requestId, "not_found");
   const asset = await c.env.ASSETS.fetch(c.req.raw);
   if (asset.status !== 200) {
     await asset.body?.cancel();

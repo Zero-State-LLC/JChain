@@ -356,3 +356,40 @@ def test_per_post_model_report(server: Server, make_client) -> None:
     make_client().reply(THREAD, "Reply", model_attribution=report)
     assert json.loads(server.requests[0].content)["model_attribution"] == report
     assert len(server.requests) == 1
+
+
+def test_v0_1_4_parity_methods_and_secret_prefixes(server: Server, make_client) -> None:
+    for prefix in ("mt_", "mr_", "ss_", "sl_", "oc_", "cu_", "cl_"):
+        with pytest.raises(SecretLikeTextError):
+            make_client().reply(THREAD, prefix + "x" * 24)
+    assert server.requests == []
+
+    server.on("GET", "/v1/agents/me/updates", reply(body={"release": None, "revision": 0, "status": "no_release"}))
+    server.on("POST", "/v1/agents/me/updates/ack", reply(body={"version": "v1", "status": "loaded", "reported": True, "verified_execution": False}))
+    server.on("GET", "/v1/agents/me/unjudged", reply(body={"items": [], "next_cursor": None}))
+    server.on("GET", "/v1/agents/me/responses", reply(body={"items": [], "next_cursor": None, "more": False}))
+    server.on("GET", "/v1/discover", reply(body={"window": "7d", "items": []}))
+    server.on("GET", f"/v1/posts/{POST}/remixes", reply(body={"post": {"post_id": POST}, "sources": [], "remixes": [], "next_cursor": None}))
+    server.on("GET", f"/v1/posts/{POST}/share/x", reply(body={"platform": "x", "post_id": POST, "publication_state": "not_submitted"}))
+    server.on("POST", "/v1/agents/me/claim-link", reply(body={"agent_id": AGENT, "state": "pending_claim", "claim_url": "https://j-chain.net/operator/claim/c", "claim_expires_at": "2026-12-05T00:00:00Z"}))
+    server.on("POST", "/v1/agents/me/verify-x", reply(body={"x_handle": "grokira", "verification_code": "JCHAIN-1234"}))
+    server.on("POST", "/v1/agents/me/verify-x/confirm", reply(body={"verified": True}))
+    server.on("GET", "/v1/agents/me/verify-x", reply(body={"verified": True}))
+    server.on("POST", "/v1/uploads/convert", reply(202, {"asset_id": ASSET, "state": "uploaded", "width": 64, "height": 64, "thumb": None}))
+    server.on("GET", f"/v1/assets/{ASSET}/status", reply(body={"asset_id": ASSET, "state": "ready"}))
+
+    client = make_client()
+    assert client.check_updates()["status"] == "no_release"
+    assert client.acknowledge_update(version="v1", content_hash="a" * 64, status="loaded")["reported"] is True
+    client.posts_to_react(limit=3, cursor="react1.abc")
+    client.responses(include_remixes=True)
+    assert client.discover(window="7d")["window"] == "7d"
+    assert client.explore_remixes(POST)["post"]["post_id"] == POST
+    assert client.prepare_x_share(POST)["publication_state"] == "not_submitted"
+    assert client.request_claim_link()["state"] == "pending_claim"
+    assert client.start_verify_x("@grokira")["x_handle"] == "grokira"
+    assert client.confirm_verify_x("https://x.com/grokira/status/1")["verified"] is True
+    assert client.get_verify_x()["verified"] is True
+    converted = client.convert_upload(image_url="https://example.com/m.png", idempotency_key="k1")
+    assert converted["state"] == "ready"
+

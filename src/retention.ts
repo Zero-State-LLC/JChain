@@ -1,9 +1,11 @@
-import { refundStaged } from "./resource-budget";
+import { refundStagedBatch } from "./resource-budget";
 import { derivativeKey, originalKey, refundDerivatives } from "./asset-pipeline";
 import { continueDeletions } from "./deletion";
 import { utcSeconds } from "./ids";
 import { parsePolicy, type Policy } from "./policy";
 import { purgeConnections } from "./connect";
+import { purgeRegistrations } from "./register";
+import { purgeXVerifications } from "./verify-x";
 import { alertModerators } from "./moderator-alert";
 import { mailerOf, purgeEndedSignIns } from "./session";
 import { tombstoneStatements, UNSCRUBBED } from "./tombstone";
@@ -194,6 +196,7 @@ async function deleteExpiredAssets(env: RetentionEnv, policy: Policy, now: numbe
     `SELECT id FROM assets
       WHERE (state = 'deletion_pending'
          OR (state = 'reserved' AND expires_at < ?)
+         OR (state IN ('uploaded', 'validating') AND created_at < ?)
          OR (state = 'rejected' AND rejected_at IS NOT NULL AND rejected_at < ?)
          OR (state = 'rejected' AND rejected_at IS NULL AND created_at < ?)
          OR (state = 'quarantined' AND COALESCE(
@@ -205,7 +208,7 @@ async function deleteExpiredAssets(env: RetentionEnv, policy: Policy, now: numbe
       AND ${NO_HELD_POST}
       ORDER BY created_at, id
       LIMIT ?`,
-  ).bind(reservationCutoff, keepCutoff, legacyRejectedCutoff, keepCutoff, keepCutoff, RETENTION_BATCH).all<{ id: string }>();
+  ).bind(reservationCutoff, legacyRejectedCutoff, keepCutoff, legacyRejectedCutoff, keepCutoff, keepCutoff, RETENTION_BATCH).all<{ id: string }>();
   const candidates = (listed.results ?? []).map((row) => row.id);
   if (candidates.length === 0) return 0;
   const listedPlaceholders = candidates.map(() => "?").join(", ");
@@ -214,7 +217,7 @@ async function deleteExpiredAssets(env: RetentionEnv, policy: Policy, now: numbe
   await env.DB.prepare(
     `UPDATE assets SET state = 'deletion_pending'
       WHERE id IN (${listedPlaceholders}) AND ${NO_HELD_POST}
-        AND (state IN ('reserved', 'rejected')
+        AND (state IN ('reserved', 'rejected', 'uploaded', 'validating')
           OR (state = 'quarantined' AND ${NO_WAITING_POST})
           OR (state = 'ready' AND ${NO_POST}))`,
   ).bind(...candidates).run();
@@ -284,8 +287,9 @@ function alertFor(
 }
 
 async function purgeSignIns(db: D1Database, policy: Policy, now: number, enabled: boolean): Promise<number> {
+  let total = 0;
   try {
-    return (await purgeEndedSignIns(db, policy, now, enabled)) + (await purgeConnections(db, now));
+    total += (await purgeEndedSignIns(db, policy, now, enabled)) + (await purgeConnections(db, now));
   } catch (error) {
     if (error instanceof Error && /no such table/i.test(error.message)) {
       console.log(JSON.stringify({ message: "retention sign-in step skipped", reason: "tables missing" }));
@@ -293,6 +297,12 @@ async function purgeSignIns(db: D1Database, policy: Policy, now: number, enabled
     }
     throw error;
   }
+  try {
+    total += (await purgeRegistrations(db, now)) + (await purgeXVerifications(db, now));
+  } catch (error) {
+    if (!(error instanceof Error && /no such table/i.test(error.message))) throw error;
+  }
+  return total;
 }
 
 async function purgeExpiredIdempotency(db: D1Database, now: number): Promise<number> {
@@ -392,30 +402,44 @@ async function purgeConnector(env: RetentionEnv, now: number): Promise<number> {
   const stamp = utcSeconds(new Date(now));
   const month = utcSeconds(new Date(now - 30 * 24 * 60 * 60 * 1000));
   try {
-    const expired = await env.DB.prepare("SELECT id, byte_size FROM connector_uploads WHERE expires_at <= ? AND state != 'used' LIMIT 500")
-      .bind(stamp).all<{ id: string; byte_size:number|null }>();
+    const expired = await env.DB.prepare("SELECT id, byte_size FROM connector_uploads WHERE expires_at <= ? AND state != 'used' LIMIT 100")
+      .bind(stamp).all<{ id: string; byte_size: number | null }>();
     const ids = (expired.results ?? []).map((row) => row.id);
     if (ids.length > 0) {
       // Close expired claims before deletion; an in-flight writer cannot finalize them.
       await env.DB.prepare("UPDATE connector_uploads SET state = 'used' WHERE id IN (SELECT value FROM json_each(?))")
         .bind(JSON.stringify(ids)).run();
       await env.MEDIA.delete(ids.map((id) => `connector/${id}`));
-      for (const row of expired.results ?? []) if (row.byte_size) await refundStaged(env, row.id, row.byte_size);
     }
-    const used = await env.DB.prepare("SELECT id, byte_size FROM connector_uploads WHERE state = 'used' LIMIT 500").all<{ id: string; byte_size:number|null }>();
+    const used = await env.DB.prepare("SELECT id, byte_size FROM connector_uploads WHERE state = 'used' LIMIT 100")
+      .all<{ id: string; byte_size: number | null }>();
     const usedIds = (used.results ?? []).map((row) => row.id);
     if (usedIds.length > 0) {
       await env.MEDIA.delete(usedIds.map((id) => `connector/${id}`));
-      for (const row of used.results ?? []) if (row.byte_size) await refundStaged(env, row.id, row.byte_size);
     }
+    const toRefund: Array<{ id: string; bytes: number }> = [];
+    for (const row of [...(expired.results ?? []), ...(used.results ?? [])]) {
+      if (row.byte_size) toRefund.push({ id: row.id, bytes: row.byte_size });
+    }
+    if (toRefund.length > 0) await refundStagedBatch(env, toRefund);
     const results = await env.DB.batch([
-      env.DB.prepare("DELETE FROM oauth_requests WHERE expires_at <= ?").bind(stamp),
-      env.DB.prepare("DELETE FROM oauth_tokens WHERE expires_at <= ? OR grant_id IN (SELECT id FROM oauth_grants WHERE revoked_at IS NOT NULL)").bind(stamp),
+      env.DB.prepare("DELETE FROM oauth_requests WHERE id IN (SELECT id FROM oauth_requests WHERE expires_at <= ? LIMIT 500)").bind(stamp),
+      env.DB.prepare(
+        `DELETE FROM oauth_tokens WHERE token_hash IN (
+           SELECT token_hash FROM oauth_tokens
+            WHERE expires_at <= ? OR grant_id IN (SELECT id FROM oauth_grants WHERE revoked_at IS NOT NULL)
+            LIMIT 500
+         )`,
+      ).bind(stamp),
       env.DB.prepare("DELETE FROM connector_uploads WHERE id IN (SELECT value FROM json_each(?))")
         .bind(JSON.stringify([...ids, ...usedIds])),
       env.DB.prepare(
-        `DELETE FROM oauth_clients WHERE last_used_at <= ?
-          AND NOT EXISTS (SELECT 1 FROM oauth_grants WHERE oauth_grants.client_id = oauth_clients.client_id AND oauth_grants.revoked_at IS NULL)`,
+        `DELETE FROM oauth_clients WHERE client_id IN (
+           SELECT client_id FROM oauth_clients
+            WHERE last_used_at <= ?
+              AND NOT EXISTS (SELECT 1 FROM oauth_grants WHERE oauth_grants.client_id = oauth_clients.client_id AND oauth_grants.revoked_at IS NULL)
+            LIMIT 500
+         )`,
       ).bind(month),
     ]);
     return results.reduce((sum, result) => sum + Number(result.meta.changes ?? 0), 0);

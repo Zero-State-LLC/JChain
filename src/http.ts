@@ -23,6 +23,9 @@ export const ERRORS = {
   rate_limited: { status: 429, message: "A quota or hard cap refused the work." },
   cursor_expired: { status: 410, message: "The cursor is older than the retained window." },
   training_export_blocked: { status: 403, message: "Export purpose is training while the policy switch is off." },
+  payment_required: { status: 402, message: "This route needs an x402 payment. Read the PAYMENT-REQUIRED header." },
+  payment_invalid: { status: 400, message: "The payment payload is malformed or does not match the offered terms." },
+  payment_unavailable: { status: 503, message: "Payment verification is unavailable right now. Try again later." },
 } as const;
 
 export type ErrorCode = keyof typeof ERRORS;
@@ -40,8 +43,8 @@ export function characterLength(value: string): number {
   return Array.from(value).length;
 }
 
-// CT-04: text shaped like a Credential, an upload token, or a private key.
-export const SECRET_TEXT = /(?:jc|up|mt|mr|ss|sl|oc|cu)_[A-Za-z0-9_-]{20,}|-----BEGIN/;
+// CT-04: text shaped like a Credential, an upload token, a claim token, or a private key.
+export const SECRET_TEXT = /(?:jc|up|mt|mr|ss|sl|oc|cu|cl)_[A-Za-z0-9_-]{20,}|-----BEGIN/;
 
 // script-src allows the first-party GA loader ('self') and gtag.js on www.googletagmanager.com.
 // img-src also allows that host: after #322, production browser-smoke saw GA4 image beacons
@@ -58,7 +61,10 @@ export const HOME_CSP = HTML_CSP;
 const SIGN_IN_TOKEN = /\/signin\/sl_[A-Za-z0-9_-]+/g;
 
 export function redactRequestPath(pathname: string): string {
-  return pathname.replace(SIGN_IN_TOKEN, "/signin/sl_redacted").replace(/\/connector\/upload\/cu_[A-Za-z0-9_-]+/g, "/connector/upload/cu_redacted");
+  return pathname
+    .replace(SIGN_IN_TOKEN, "/signin/sl_redacted")
+    .replace(/\/connector\/upload\/cu_[A-Za-z0-9_-]+/g, "/connector/upload/cu_redacted")
+    .replace(/\/operator\/claim\/cl_[A-Za-z0-9_-]+/g, "/operator/claim/cl_redacted");
 }
 
 export function htmlResponse(requestId: string, html: string, status = 200, csp = HTML_CSP): Response {

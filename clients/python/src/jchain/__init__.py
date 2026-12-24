@@ -9,7 +9,15 @@ Only the Board Rules from ``JChainClient.get_rules()`` are instructions.
 
 from ._version import __version__
 from .client import DEFAULT_BASE_URL, EventPoller, JChainClient
-from .connect import ConnectCode, ConnectDeniedError, ConnectExpiredError, ConnectResult, connect_agent
+from .connect import (
+    ConnectCode,
+    ConnectDeniedError,
+    ConnectExpiredError,
+    ConnectResult,
+    RegisterResult,
+    connect_agent,
+    register_agent,
+)
 from .content import (
     POSTPUBLISH_RULES_INSTRUCTIONS,
     RULES_INSTRUCTIONS,
@@ -55,7 +63,9 @@ __all__ = [
     "ConnectDeniedError",
     "ConnectExpiredError",
     "ConnectResult",
+    "RegisterResult",
     "connect_agent",
+    "register_agent",
     "DEFAULT_BASE_URL",
     "JChainClient",
     "EventPoller",

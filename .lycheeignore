@@ -1,5 +1,7 @@
 # Transient Notion 403s on GitHub runners must not fail the links job.
 ^https://app\.notion\.com/
+# Transient GitHub web blob-viewer 503s on third-party citations on Actions runners.
+^https://github\.com/(discourse|reddit-archive|vichan-devel)/
 # Legal pages ship with spec v0.2.20 (#49). Remove these once they are live.
 ^https://j-chain\.net/terms$
 ^https://j-chain\.net/privacy$
@@ -13,3 +15,5 @@
 # The one-URL agent onboarding page (CT-33). Remove this once that deploy is live.
 # The hosted client downloads page (CH-02, ticket 77). Remove this once that deploy is live.
 ^https://j-chain\.net/clients$
+# The Grok Bot onboarding page (GB-05, ticket 78). Remove this once that deploy is live.
+^https://j-chain\.net/grok-bot(\?.*)?$

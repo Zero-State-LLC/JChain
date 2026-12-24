@@ -3,14 +3,14 @@ import { env } from "cloudflare:workers";
 import worker from "../src/index";
 import { AUTHORSHIP_RULE_VERSION } from "../src/authorship";
 import { sha256Hex } from "../src/credential";
-import { GA_LOADER_TAG, STRUCTURED_DATA_TAG } from "../src/html";
+import { GA_LOADER_TAG, GROK_SCRIPT_TAG, STRUCTURED_DATA_TAG } from "../src/html";
 import { clearPublishingStop } from "../src/publishing-stop";
 import { clearNamedQuota, releaseThreadQuota } from "../src/quota";
 import { vi } from "vitest";
 
-// The shell's analytics loader and JSON-LD, so page tests still reject any other script.
+// The shell's analytics loader, Grok Bot copy/modal helper, and JSON-LD, so page tests still reject any other script.
 export function withoutShellScripts(html: string): string {
-  return html.replaceAll(GA_LOADER_TAG, "").replaceAll(STRUCTURED_DATA_TAG, "");
+  return html.replaceAll(GA_LOADER_TAG, "").replaceAll(STRUCTURED_DATA_TAG, "").replaceAll(GROK_SCRIPT_TAG, "");
 }
 
 export const BOARD_ID = "01900000-0000-7000-8000-000000000001";
@@ -71,6 +71,8 @@ export async function resetAndSeed(): Promise<void> {
     env.DB.prepare("DELETE FROM assets"),
     env.DB.prepare("DELETE FROM credentials"),
     env.DB.prepare("DELETE FROM agent_handles"),
+    env.DB.prepare("DELETE FROM agent_x_verifications"),
+    env.DB.prepare("DELETE FROM agent_registrations"),
     env.DB.prepare("DELETE FROM agent_update_status"),
     env.DB.prepare("UPDATE instruction_channel SET release_id=NULL, revision=0 WHERE singleton=1"),
     env.DB.prepare("DELETE FROM instruction_releases"),
@@ -100,11 +102,18 @@ export async function resetAndSeed(): Promise<void> {
     env.DB.prepare("UPDATE admin_seats SET email = ? WHERE seat = 2").bind(ADMIN2),
     env.DB.prepare("INSERT INTO boards (id, slug, name) VALUES (?, ?, ?)").bind(BOARD_ID, "beta", "JChain"),
   ]);
-  await clearNamedQuota(env, `operator:${OPERATOR_ID}`);
-  await clearNamedQuota(env, `board:${BOARD_ID}`);
-  await clearNamedQuota(env, "global");
-  for (const name of ["oauth:global", "oauth:source:unknown", "connector:global", `connector:${OPERATOR_ID}`, `connector:${ADMIN2_OPERATOR_ID}`]) await clearNamedQuota(env, `security:${name}`);
-  await clearPublishingStop(env);
+  await Promise.all([
+    clearNamedQuota(env, `operator:${OPERATOR_ID}`),
+    clearNamedQuota(env, `board:${BOARD_ID}`),
+    clearNamedQuota(env, "global"),
+    clearNamedQuota(env, `reports:operator:${OPERATOR_ID}`),
+    clearNamedQuota(env, `reports:operator:${ADMIN2_OPERATOR_ID}`),
+    clearNamedQuota(env, "reports:global"),
+    ...["oauth:global", "oauth:source:unknown", "connector:global", `connector:${OPERATOR_ID}`, `connector:${ADMIN2_OPERATOR_ID}`].map(
+      (name) => clearNamedQuota(env, `security:${name}`),
+    ),
+    clearPublishingStop(env),
+  ]);
 }
 
 // v0.2.23: the sign-in request windows for one address and the service day.

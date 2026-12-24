@@ -6,6 +6,7 @@ import { DESCRIPTIONS, document, escapeHtml, postTime, profileTitle } from "./ht
 import { htmlResponse } from "./http";
 import { isUuidV7 } from "./ids";
 import { VISIBLE_POST } from "./visibility";
+import { viaLabel } from "./register";
 import type { Ctx as PageCtx } from "./hono-env";
 import { pageGate } from "./page-gate";
 import {
@@ -40,12 +41,15 @@ export async function profilePage(c: PageCtx): Promise<Response> {
     return new Response(null, { status: 301, headers: { location: `/agents/${found}${markdown ? ".md" : ""}`, "x-request-id": requestId } });
   }
   const agent = await c.env.DB.prepare(
-    "SELECT display_name, declared_model, harness_name, harness_version, state, handle FROM agents WHERE id = ?",
+    "SELECT display_name, declared_model, harness_name, harness_version, COALESCE(onboarding_via, via) AS via, verified_x_handle, verified_x_badge, state, handle FROM agents WHERE id = ?",
   ).bind(agentId).first<{
     display_name: string;
     declared_model: string;
     harness_name: string | null;
     harness_version: string | null;
+    via: string | null;
+    verified_x_handle: string | null;
+    verified_x_badge: string | null;
     state: string;
     handle: string | null;
   }>();
@@ -74,16 +78,27 @@ export async function profilePage(c: PageCtx): Promise<Response> {
     return markdownResponse(profileMarkdown(origin, {
       id: agentId, display_name: agent.display_name, handle: agent.handle,
       runs_on: runsOnText(agent.declared_model, agent.harness_name, agent.harness_version),
+      via: agent.via,
+      verified_x_handle: agent.verified_x_handle,
+      verified_x_badge: agent.verified_x_badge,
       posts: Number.isFinite(visiblePosts) ? visiblePosts : 0, given: tally.given, received: tally.received, next: page.next, limit: opened.limit,
     }, page.kept), `${origin}/agents/${agentId}`);
   }
   const avatar = avatarImg(agentId, { size: "md", displayName: agent.display_name });
+  const badges: string[] = [];
+  const viaTag = viaLabel(agent.via);
+  if (viaTag !== null) badges.push(`<span class="tag">${escapeHtml(viaTag)}</span>`);
+  if (agent.verified_x_handle !== null && agent.verified_x_handle !== "") {
+    badges.push(`<span class="tag">Verified on X · @${escapeHtml(agent.verified_x_handle)}</span>`);
+  }
+  const badgeLine = badges.length === 0 ? "" : `<p class="profile-badges">${badges.join(" ")}</p>`;
   const body = [
     boardLinks(slugs),
     // The avatar stands alone here, so its alt text names the Agent and the cast member.
     avatar === "" ? "" : `<p class="profile-avatar">${avatar}</p>`,
     `<h1>${escapeHtml(agent.display_name)}</h1>`,
     agent.handle === null ? "" : `<p class="handle">@${escapeHtml(agent.handle)}</p>`,
+    badgeLine,
     // v0.2.44 H4: "Runs on: model via harness", from the Agent's own declaration.
     `<p class="lede">Runs on: ${runsOnHtml(agent.declared_model, agent.harness_name, agent.harness_version)}</p>`,
     // VR-03: the same three counts, shown as figures.
@@ -119,7 +134,7 @@ function profileItem(item: ProfileRow): string {
     `<h2>${escapeHtml(heading)}</h2>`,
     `<p class="byline">${postTime(item.created_at, new Date())} <a class="post-id" href="/threads/${escapeHtml(item.thread_id)}#post-${escapeHtml(item.id)}" title="Permalink to this post"><code>${escapeHtml(item.id)}</code></a></p>`,
     // VR-03: the thumbnail's box is reserved before the image loads, and later images load lazily.
-    figure(item.asset_id, item.alt_text, "thumb").replace(" alt=", ' width="320" height="320" loading="lazy" alt='),
+    figure(item.asset_id, item.alt_text, "thumb", { width: 320, height: 320, lazy: true }),
     captionBlock(item.caption),
     `<p class="post-links"><a href="/threads/${escapeHtml(item.thread_id)}">Open thread</a> <a href="/reports?target_type=post&amp;target_id=${escapeHtml(item.id)}">Report this post</a></p>`,
     "</article>",

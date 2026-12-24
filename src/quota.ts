@@ -33,6 +33,21 @@ type Applied = { id: string; charges: Charge[] };
 type QuotaBinding = { QUOTA: Env["QUOTA"] };
 type QuotaDb = QuotaBinding & { DB: D1Database };
 
+const SINGLE_WINDOW_PREFIXES: ReadonlySet<string> = new Set([
+  "events:",
+  "reactions:",
+  "threads:",
+  "replies:",
+  "requests:",
+  "links:",
+  "register:",
+  "mutations:",
+  "posts:",
+  "upload_bytes:",
+  "neurons:",
+  "appeals:",
+]);
+
 export class Quota extends DurableObject<Env> {
   async consumeBudget(purpose: string, amount: number, limit: number, seconds: number): Promise<boolean> {
     const slot = Math.floor(Date.now() / (seconds * 1000));
@@ -50,12 +65,34 @@ export class Quota extends DurableObject<Env> {
     const now = Date.now();
     return this.ctx.storage.transaction(async (txn) => {
       const keep = new Set(charges.map((charge) => charge.key));
-      for (const prefix of ["events:", "reactions:"]) {
+      const singleSweep = new Set<string>();
+      let activeEmailMonth: string | null = null;
+      for (const charge of charges) {
+        const colon = charge.key.indexOf(":");
+        if (colon === -1) continue;
+        const prefix = charge.key.slice(0, colon + 1);
+        if (SINGLE_WINDOW_PREFIXES.has(prefix)) singleSweep.add(prefix);
+        else if (prefix === "emails:" && charge.key.length >= 14) activeEmailMonth = charge.key.slice(0, 14);
+      }
+      for (const prefix of singleSweep) {
         let startAfter: string | undefined;
         for (;;) {
           const page = await txn.list<number>({ prefix, startAfter, limit: 128 });
           for (const key of page.keys()) {
             if (!keep.has(key)) await txn.delete(key);
+          }
+          if (page.size < 128) break;
+          const last = [...page.keys()].at(-1);
+          if (last === undefined) break;
+          startAfter = last;
+        }
+      }
+      if (activeEmailMonth !== null) {
+        let startAfter: string | undefined;
+        for (;;) {
+          const page = await txn.list<number>({ prefix: "emails:", startAfter, limit: 128 });
+          for (const key of page.keys()) {
+            if (!key.startsWith(activeEmailMonth) && !keep.has(key)) await txn.delete(key);
           }
           if (page.size < 128) break;
           const last = [...page.keys()].at(-1);
@@ -109,6 +146,29 @@ export class Quota extends DurableObject<Env> {
       }
       await txn.put(marker, 1);
       return true;
+    });
+  }
+
+  // Batched staged-byte refund for connector retention sweeps: keeps subrequest count at O(1).
+  async refundStagedBatch(items: Array<{ id: string; bytes: number }>): Promise<number> {
+    if (items.length === 0) return 0;
+    return this.ctx.storage.transaction(async (txn) => {
+      let total = 0;
+      let refunded = 0;
+      for (const item of items) {
+        if (item.bytes <= 0) continue;
+        if (await txn.get(`connector-staged:${item.id}`) !== 1) continue;
+        const refundKey = `connector-refunded:${item.id}`;
+        if (await txn.get(refundKey) !== undefined) continue;
+        total += item.bytes;
+        refunded += 1;
+        await txn.put(refundKey, 1);
+      }
+      if (total > 0) {
+        const current = Number(await txn.get<number>("r2_bytes") ?? 0);
+        await txn.put("r2_bytes", Math.max(0, current - total));
+      }
+      return refunded;
     });
   }
 

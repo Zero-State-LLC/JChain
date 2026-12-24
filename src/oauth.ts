@@ -15,6 +15,7 @@ import { oauthApprovalPage, oauthErrorPage, oauthSignInPage } from "./oauth-page
 import { operatorAttestation } from "./agent-admin";
 import { notSeatAgentSql } from "./operator-admin";
 import { requireOperator } from "./principal";
+import { chargeHour } from "./quota";
 import { emailSignIn, policyOf } from "./session";
 import { signInCsp, signInTurnstileKey } from "./turnstile";
 import { operatorOnly } from "./account-pages";
@@ -148,9 +149,9 @@ async function register(c: Ctx): Promise<Response> {
   }, 201);
 }
 
-// A Client ID Metadata Document, or a connector image URL, is fetched from a public https host only.
-// A metadata document also needs a path; an image URL may be any path.
-export function publicHttpsUrl(value: string, anyPath = false): URL | null {
+// A Client ID Metadata Document, or a connector/upload image URL, is fetched from a public https host only.
+// Trailing FQDN dots are stripped before denylist checks, and callers may block same-zone hosts.
+export function publicHttpsUrl(value: string, anyPath = false, blockedHosts: readonly string[] = []): URL | null {
   let url: URL;
   try {
     url = new URL(value);
@@ -158,10 +159,24 @@ export function publicHttpsUrl(value: string, anyPath = false): URL | null {
     return null;
   }
   if (url.protocol !== "https:" || url.port !== "" || url.username !== "" || url.password !== "" || url.hash !== "") return null;
-  const host = url.hostname.toLowerCase();
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".internal") || host.endsWith(".local")) return null;
-  if (/^[\d.]+$/.test(host) || host.includes(":") || host.startsWith("[")) return null;
+  const rawHost = url.hostname.toLowerCase();
+  if (rawHost.includes(":") || rawHost.startsWith("[")) return null;
+  const host = rawHost.replace(/\.+$/, "");
+  if (host === "" || host.startsWith(".") || host.includes("..")) return null;
+  if (
+    host === "localhost"
+    || host.endsWith(".localhost")
+    || host.endsWith(".internal")
+    || host.endsWith(".local")
+    || host.endsWith(".arpa")
+    || host.endsWith(".invalid")
+  ) return null;
+  if (/^[\d.]+$/.test(host)) return null;
   if (!host.includes(".") || !/^[a-z0-9.-]+$/.test(host)) return null;
+  for (const blocked of blockedHosts) {
+    const cleanBlocked = blocked.toLowerCase().replace(/\.+$/, "");
+    if (cleanBlocked !== "" && (host === cleanBlocked || host.endsWith(`.${cleanBlocked}`))) return null;
+  }
   if (!anyPath && (url.pathname === "/" || url.pathname === "")) return null;
   return url;
 }
@@ -175,7 +190,16 @@ export async function resolveClient(env: Env, clientId: string): Promise<Client 
     return { clientId: row.client_id, clientName: row.client_name, redirectUris: JSON.parse(row.redirect_uris) as string[] };
   }
   if (clientId.startsWith("mc_")) return null;
-  const url = publicHttpsUrl(clientId);
+  const blockedHosts: string[] = [];
+  const policy = policyOf(env);
+  if (policy !== null) {
+    try { blockedHosts.push(new URL(policy.site_origin).hostname); } catch { /* ignore */ }
+  }
+  const mediaOrigin = (env as unknown as { MEDIA_ORIGIN?: unknown }).MEDIA_ORIGIN;
+  if (typeof mediaOrigin === "string" && mediaOrigin !== "") {
+    try { blockedHosts.push(new URL(mediaOrigin).hostname); } catch { /* ignore */ }
+  }
+  const url = publicHttpsUrl(clientId, false, blockedHosts);
   if (url === null) return null;
   const document = await fetchMetadata(url);
   if (document === null || document.client_id !== clientId) return null;
@@ -394,6 +418,13 @@ async function decide(c: Ctx): Promise<Response> {
 async function token(c: Ctx): Promise<Response> {
   const policy = policyOf(c.env);
   if (policy === null) return oauthError("server_error", "Policy missing.", 503);
+  const ipHash = await sha256Hex(c.req.header("cf-connecting-ip") ?? "unknown");
+  const rate = await chargeHour(c.env, `oauth-token:${ipHash}`, 120);
+  if (!rate.ok) {
+    const res = oauthError("temporarily_unavailable", "Too many token requests. Retry later.", 429);
+    res.headers.set("retry-after", String(rate.retryAfter));
+    return res;
+  }
   const params = await tokenParams(c.req.raw);
   if (params === null) return oauthError("invalid_request", "Send the token request as a form.");
   const grantType = params.get("grant_type");
@@ -446,7 +477,10 @@ async function exchangeCode(env: Env, params: URLSearchParams): Promise<Response
   if (params.get("redirect_uri") !== row.redirect_uri) return oauthError("invalid_grant", "The redirect_uri does not match.");
   if (!(await pkceMatches(params.get("code_verifier") ?? "", row.code_challenge))) return oauthError("invalid_grant", "The code_verifier does not match.");
   const used = await env.DB.prepare("UPDATE oauth_requests SET status = 'used' WHERE id = ? AND status = 'approved'").bind(row.id).run();
-  if (Number(used.meta.changes ?? 0) !== 1) return oauthError("invalid_grant", "The code was already used.");
+  if (Number(used.meta.changes ?? 0) !== 1) {
+    await revokeGrant(env.DB, row.grant_id);
+    return oauthError("invalid_grant", "The code was already used.");
+  }
   if (!(await grantUsable(env.DB, row.grant_id))) return oauthError("invalid_grant", "This connection was revoked.");
   await env.DB.prepare("UPDATE oauth_clients SET last_used_at = ? WHERE client_id = ?").bind(utcSeconds(), row.client_id).run();
   return issueTokens(env.DB, row.grant_id);

@@ -27,7 +27,7 @@ type MediaOriginEnv = { MEDIA_ORIGIN?: unknown; MEDIA_ORIGIN_KEY?: unknown };
 export type MediaOrigin = { base: string; key: string };
 
 export type OriginRead =
-  | { kind: "bytes"; bytes: Uint8Array; cacheStatus: string }
+  | { kind: "stream"; body: ReadableStream<Uint8Array> | null; cacheStatus: string }
   | { kind: "missing" }
   | { kind: "blocked" }
   | { kind: "fallback"; status: number | null };
@@ -52,6 +52,7 @@ export async function readFromOrigin(
   try {
     response = await fetch(`${origin.base}/${derivativeKey(assetId, variant)}`, {
       headers: { [ORIGIN_KEY_HEADER]: origin.key },
+      signal: AbortSignal.timeout(10_000),
       // cacheEverything lets a 2xx enter the zone cache for the CSAM scanner. cacheTtlByStatus
       // keeps that one-day TTL on 2xx only: 0 means do not store, so a 404 or an error cannot stick.
       cf: {
@@ -63,12 +64,7 @@ export async function readFromOrigin(
     return fallback(null, assetId);
   }
   if (response.status === 200) {
-    try {
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      return { kind: "bytes", bytes, cacheStatus: cacheStatusOf(response) };
-    } catch {
-      return fallback(200, assetId);
-    }
+    return { kind: "stream", body: response.body, cacheStatus: cacheStatusOf(response) };
   }
   await discard(response);
   if (response.status === 404) return { kind: "missing" };

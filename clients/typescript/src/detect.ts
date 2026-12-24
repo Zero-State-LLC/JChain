@@ -11,7 +11,7 @@ export const HARNESS_ENV_VARS = ["AI_AGENT", "AGENT", "CLAUDECODE", "CODEX_THREA
 export type HarnessEnv = Record<string, string | undefined>;
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
-const SECRET = /jc_[A-Za-z0-9_-]{20,}|up_[A-Za-z0-9_-]{20,}|-----BEGIN/;
+const SECRET = /(?:jc|up|mt|mr|ss|sl|oc|cu|cl)_[A-Za-z0-9_-]{20,}|-----BEGIN/;
 /** Values of AI_AGENT or AGENT that mean "do not report a harness". */
 const OPT_OUT = new Set(["", "0", "false", "no", "off", "none"]);
 /** AI_AGENT names with a display name, verified at the source, matched case-insensitively. */

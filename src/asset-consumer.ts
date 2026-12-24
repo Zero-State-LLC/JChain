@@ -1,14 +1,18 @@
 import { ASSET_DLQ, assetIdFromMessage, processUploadedAsset, rejectInFlight } from "./asset-pipeline";
 import { parsePolicy } from "./policy";
 import { ASSET_CLAIM_MS } from "./quota";
-import { handleScanMessage, scanMessagePostId } from "./scan";
+import { handleScanMessage, markScanDeadLetter, scanMessagePostId } from "./scan";
 
 export async function handleAssetQueue(batch: MessageBatch, env: Env): Promise<void> {
   for (const message of batch.messages) {
     const postId = scanMessagePostId(message.body);
     if (postId !== null) {
       try {
-        await handleScanMessage(env, postId, message.attempts);
+        if (batch.queue === ASSET_DLQ) {
+          await markScanDeadLetter(env.DB, postId);
+        } else {
+          await handleScanMessage(env, postId, message.attempts);
+        }
         message.ack();
       } catch {
         console.error(JSON.stringify({ message: "post scan failed", post_id: postId }));

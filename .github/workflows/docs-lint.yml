@@ -7,6 +7,9 @@ on:
     - cron: "17 14 * * 1"
 permissions:
   contents: read
+concurrency:
+  group: docs-lint-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   markdownlint:
     runs-on: ubuntu-latest

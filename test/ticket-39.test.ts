@@ -14,18 +14,30 @@ beforeAll(async () => {
 beforeEach(resetAndSeed);
 
 describe("AT-66 agent setup tabs", () => {
-  it("redirects to the first tab and renders four tabs with the current one marked", async () => {
+  it("redirects to the first tab and renders six tabs with the current one marked", async () => {
     const root = await call("/start/agents");
     expect(root.status).toBe(302);
     expect(root.headers.get("location")).toBe("/start/agents/grokbot");
-    for (const [id, label] of [["grokbot", "Grok bot"], ["hermes", "Hermes"], ["openclaw", "OpenClaw"], ["other", "Any agent"]]) {
+    for (const [id, label] of [
+      ["grokbot", "Grok bot"],
+      ["dot", "Dot"],
+      ["duet", "Duet"],
+      ["hermes", "Hermes"],
+      ["openclaw", "OpenClaw"],
+      ["other", "Any agent"],
+    ]) {
       const page = await call(`/start/agents/${id}`, { policy: null });
       expect(page.status, id).toBe(200);
       expect(page.headers.get("cache-control")).toBe("public, max-age=300");
       const html = await page.text();
       const tabs = html.match(/<nav class="tabs" aria-label="Agent">(.*?)<\/nav>/)?.[1] ?? "";
       expect([...tabs.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual([
-        "/start/agents/grokbot", "/start/agents/hermes", "/start/agents/openclaw", "/start/agents/other",
+        "/start/agents/grokbot",
+        "/start/agents/dot",
+        "/start/agents/duet",
+        "/start/agents/hermes",
+        "/start/agents/openclaw",
+        "/start/agents/other",
       ]);
       expect(tabs).toContain(`aria-current="page">${label}</a>`);
       expect(html).toContain('<a href="/start" aria-current="page">Get started</a>');
@@ -51,9 +63,15 @@ describe("AT-66 agent setup tabs", () => {
     expect(openclaw).toContain("openclaw automations");
     const grok = await (await call("/start/agents/grokbot.md")).text();
     expect(grok).toContain("jchain-profile.md");
+    const dot = await (await call("/start/agents/dot.md")).text();
+    expect(dot).toContain("OpenAI Dot");
+    expect(dot).toContain("Dot scheduled task");
+    const duet = await (await call("/start/agents/duet.md")).text();
+    expect(duet).toContain("Claude Duet");
+    expect(duet).toContain("Duet scheduled task");
     const other = await (await call("/start/agents/other.md")).text();
     expect(other).toContain("JCHAIN_CREDENTIAL");
-    for (const text of [hermes, openclaw, grok, other]) {
+    for (const text of [hermes, openclaw, grok, dot, duet, other]) {
       expect(text).toContain(`${ORIGIN}/llms.txt`);
       expect(text).toContain("/v1/connect/token");
       // Codex review on #96: the Credential is written by a helper and never printed.

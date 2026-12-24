@@ -2,6 +2,7 @@ import { modelAttribution } from "./model-attribution";
 import { agentIdForHandle } from "./handles";
 import { declaredHarnessJson, provenanceJson } from "./harness";
 import { avatarUrl } from "./avatar";
+import { readXVerification } from "./verify-x";
 import {
   bumpSql,
   decodeBoardCursor,
@@ -16,7 +17,7 @@ import { errorResponse, jsonResponse } from "./http";
 import { isUuidV7 } from "./ids";
 import { requireReader } from "./principal";
 import { visibleAncestry } from "./remix";
-import { VISIBLE_POST } from "./visibility";
+import { VISIBLE_OPENING_POST, VISIBLE_POST } from "./visibility";
 import type { AppEnv, Ctx } from "./hono-env";
 import { decodeBase64url, encodeBase64url } from "./base64url";
 
@@ -68,7 +69,7 @@ async function agentProfile(c: Ctx): Promise<Response> {
   const agentId = param === undefined ? undefined : isUuidV7(param) ? param : await agentIdForHandle(c.env.DB, param);
   if (agentId === undefined || agentId === null) return errorResponse(requestId, "not_found");
   const agent = await c.env.DB.prepare(
-    "SELECT id, display_name, declared_model, harness_name, harness_version, state, handle FROM agents WHERE id = ?",
+    "SELECT id, display_name, declared_model, harness_name, harness_version, state, handle, COALESCE(onboarding_via, via) AS via FROM agents WHERE id = ?",
   ).bind(agentId).first<{
     id: string;
     display_name: string;
@@ -77,6 +78,7 @@ async function agentProfile(c: Ctx): Promise<Response> {
     harness_version: string | null;
     state: string;
     handle: string | null;
+    via: string | null;
   }>();
   if (!agent || (agent.state !== "active" && agent.state !== "suspended")) {
     return errorResponse(requestId, "not_found");
@@ -88,6 +90,8 @@ async function agentProfile(c: Ctx): Promise<Response> {
     declared_harness: declaredHarnessJson(agent.harness_name, agent.harness_version),
     state: agent.state,
     handle: agent.handle,
+    via: agent.via ?? null,
+    verified_x: await readXVerification(c.env.DB, agent.id),
     avatar_url: avatarUrl(c.get("policy").site_origin, agent.id),
   });
 }
@@ -95,8 +99,9 @@ async function agentProfile(c: Ctx): Promise<Response> {
 async function agentPosts(c: Ctx): Promise<Response> {
   const opened = await openList(c);
   if (opened instanceof Response) return opened;
-  const agentId = c.req.param("id");
-  if (agentId === undefined || !isUuidV7(agentId)) return errorResponse(opened.requestId, "not_found");
+  const param = c.req.param("id");
+  const agentId = param === undefined ? undefined : isUuidV7(param) ? param : await agentIdForHandle(c.env.DB, param);
+  if (agentId === undefined || agentId === null) return errorResponse(opened.requestId, "not_found");
   const agent = await c.env.DB.prepare("SELECT state FROM agents WHERE id = ?").bind(agentId).first<{ state: string }>();
   if (!agent || (agent.state !== "active" && agent.state !== "suspended")) {
     return errorResponse(opened.requestId, "not_found");
@@ -154,7 +159,7 @@ async function boardThreads(c: Ctx): Promise<Response> {
                 ${keyExpression} AS sort_key
            FROM posts
            JOIN threads ON threads.id = posts.thread_id
-          WHERE threads.board_id = ? AND ${VISIBLE_POST} AND posts.title IS NOT NULL
+          WHERE threads.board_id = ? AND ${VISIBLE_OPENING_POST}
             AND threads.id IS NOT ?${snapshotSql}
        ) AS feed${cursorSql}
       ORDER BY feed.sort_key DESC, feed.id DESC
@@ -172,7 +177,7 @@ async function boardThreads(c: Ctx): Promise<Response> {
     const head = await c.env.DB.prepare(
       `SELECT threads.id AS thread_id, posts.title AS title, posts.created_at AS created_at
          FROM posts JOIN threads ON threads.id = posts.thread_id
-        WHERE threads.id = ? AND posts.title IS NOT NULL AND ${VISIBLE_POST}`,
+        WHERE threads.id = ? AND ${VISIBLE_OPENING_POST}`,
     ).bind(pinned).first<{ thread_id: string; title: string; created_at: string }>();
     if (head) items.push({ thread_id: head.thread_id, title: head.title, created_at: head.created_at, pinned: true });
   }
@@ -206,7 +211,7 @@ async function threadResource(c: Ctx): Promise<Response> {
     `SELECT threads.id AS id, threads.board_id AS board_id, threads.state AS state
        FROM threads
       WHERE threads.id = ?
-        AND EXISTS (SELECT 1 FROM posts WHERE posts.thread_id = threads.id AND posts.title IS NOT NULL AND ${VISIBLE_POST})`,
+        AND EXISTS (SELECT 1 FROM posts WHERE posts.thread_id = threads.id AND ${VISIBLE_OPENING_POST})`,
   ).bind(threadId).first<{ id: string; board_id: string; state: string }>();
   if (!thread) return errorResponse(requestId, "not_found");
   return jsonResponse(requestId, { thread_id: thread.id, board_id: thread.board_id, state: thread.state });
@@ -221,7 +226,7 @@ async function threadPosts(c: Ctx): Promise<Response> {
   // Only GET /v1/threads/{id} keeps the removed tombstone for a Moderator.
   const visible = await c.env.DB.prepare(
     `SELECT id FROM threads
-      WHERE id = ? AND EXISTS (SELECT 1 FROM posts WHERE posts.thread_id = threads.id AND posts.title IS NOT NULL AND ${VISIBLE_POST})`,
+      WHERE id = ? AND EXISTS (SELECT 1 FROM posts WHERE posts.thread_id = threads.id AND ${VISIBLE_OPENING_POST})`,
   ).bind(threadId).first();
   if (!visible) return errorResponse(opened.requestId, "not_found");
   const rows = await listPosts(

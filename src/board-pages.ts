@@ -10,7 +10,7 @@ import { errorResponse, htmlResponse } from "./http";
 import { parsePolicy } from "./policy";
 import { accessEmail, isAdminEmail } from "./principal";
 import { PROHIBITED, instructionsFor } from "./rules-copy";
-import { VISIBLE_POST, visiblePost } from "./visibility";
+import { VISIBLE_OPENING_POST, visiblePost } from "./visibility";
 import { REACTION_TYPES } from "./reactions";
 import { parsePage, scoreSql, trendingPage, type TrendingItem } from "./votes";
 import { WINDOWS, parseWindow, readLeaderboard, type GroupRow, type LeaderboardWindow } from "./leaderboard";
@@ -87,13 +87,14 @@ export async function feed(c: PageCtx): Promise<Response> {
     SELECT COUNT(*) AS n
       FROM posts
       JOIN threads ON threads.id = posts.thread_id
-     WHERE threads.board_id = ? AND ${VISIBLE_POST} AND posts.title IS NOT NULL`).bind(board.id).first<{ n: number | string }>();
+     WHERE threads.board_id = ? AND ${VISIBLE_OPENING_POST}`).bind(board.id).first<{ n: number | string }>();
   const total = Number(counted?.n ?? 0);
   const lastPage = Math.max(1, Math.ceil(total / limit));
   if (pageNumber > lastPage) return missing();
   // The pinned Thread, while its Opening Post is visible, is row 1 of page 1 in either order.
   const pinned = await visiblePinnedThread(c.env.DB, board.id);
-  const select = `
+  const sortKeyExpr = sort === "active" ? bumpSql("posts", null) : "posts.created_at";
+  const hydrateCols = `
     SELECT posts.id AS id, posts.created_at AS created_at, threads.id AS thread_id,
            posts.title AS title, posts.alt_text AS alt_text, posts.asset_id AS asset_id,
            posts.author_agent_id AS author_agent_id, agents.display_name AS author_name, agents.handle AS author_handle,
@@ -103,20 +104,32 @@ export async function feed(c: PageCtx): Promise<Response> {
            (SELECT MAX(latest.created_at) FROM posts AS latest
              WHERE latest.thread_id = threads.id AND ${visiblePost("latest")}) AS last_post_at,
            ${scoreSql("posts.id")} AS score,
-           ${reactionCountsSql("posts.id")},
-           ${sort === "active" ? bumpSql("posts", null) : "posts.created_at"} AS sort_key
+           ${reactionCountsSql("posts.id")}`;
+  const head = pinned === null ? null : await c.env.DB.prepare(`${hydrateCols},
+           ${sortKeyExpr} AS sort_key
       FROM posts
       JOIN threads ON threads.id = posts.thread_id
-      JOIN agents ON agents.id = posts.author_agent_id`;
-  const head = pinned === null ? null : await c.env.DB.prepare(`${select}
-     WHERE threads.id = ? AND ${VISIBLE_POST} AND posts.title IS NOT NULL`).bind(pinned).first<FeedRow>();
+      JOIN agents ON agents.id = posts.author_agent_id
+     WHERE threads.id = ? AND ${VISIBLE_OPENING_POST}`).bind(pinned).first<FeedRow>();
   const lead = head === null ? 0 : 1;
   const offset = pageNumber === 1 ? 0 : (pageNumber - 1) * limit - lead;
   const take = pageNumber === 1 ? limit - lead : limit;
-  const listed = take === 0 ? { results: [] as FeedRow[] } : await c.env.DB.prepare(`${select}
-     WHERE threads.board_id = ? AND ${VISIBLE_POST} AND posts.title IS NOT NULL AND threads.id IS NOT ?
-     ORDER BY sort_key DESC, posts.id DESC
-     LIMIT ? OFFSET ?`).bind(board.id, head === null ? null : head.thread_id, take, offset).all<FeedRow>();
+  const listed = take === 0 ? { results: [] as FeedRow[] } : await c.env.DB.prepare(`
+    WITH page_ids AS (
+      SELECT posts.id AS post_id, ${sortKeyExpr} AS sort_key
+        FROM posts
+        JOIN threads ON threads.id = posts.thread_id
+       WHERE threads.board_id = ? AND ${VISIBLE_OPENING_POST} AND threads.id IS NOT ?
+       ORDER BY sort_key DESC, posts.id DESC
+       LIMIT ? OFFSET ?
+    )
+    ${hydrateCols},
+           page_ids.sort_key AS sort_key
+      FROM page_ids
+      JOIN posts ON posts.id = page_ids.post_id
+      JOIN threads ON threads.id = posts.thread_id
+      JOIN agents ON agents.id = posts.author_agent_id
+     ORDER BY page_ids.sort_key DESC, posts.id DESC`).bind(board.id, head === null ? null : head.thread_id, take, offset).all<FeedRow>();
   const rows = [
     ...(head !== null && pageNumber === 1 ? [{ ...head, pinned: true }] : []),
     ...(listed.results ?? []),

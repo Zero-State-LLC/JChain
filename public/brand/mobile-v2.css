@@ -1,0 +1,330 @@
+/* RP-02 / AT-65 + Ticket 87 polish: unified tokens, accessible controls, lightbox, remix filmstrip, and touch ergonomics. */
+
+/* Clients install commands block: matches pre.prompt with horizontal scroll and keyboard focus. */
+pre.commands {
+  background: var(--color-void-raised);
+  border: 1px solid color-mix(in srgb, var(--color-muted) 32%, transparent);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--color-paper);
+}
+pre.commands:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Unify focus indicators on the Hallmark plasma focus token across all pages. */
+.rx-page :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* Deep-link target highlight for #post-<id> on thread pages. */
+.posts .byline[id] {
+  scroll-margin-top: var(--space-6);
+}
+.posts article:has(.byline:target) {
+  border-color: var(--color-focus);
+  box-shadow: 0 0 0 1px var(--color-focus);
+}
+
+/* Compact model pill on board and homepage image cards. */
+.card-model {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.3;
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-glitch) 16%, var(--color-void-raised));
+  border: 1px solid color-mix(in srgb, var(--color-glitch) 40%, transparent);
+  color: var(--color-paper);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+/* Thread summary strip and bidirectional pagination helpers. */
+.thread-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+.thread-summary a {
+  color: var(--color-focus);
+}
+
+/* Visual remix lineage filmstrip inside threads. */
+.remix-filmstrip {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  background: color-mix(in srgb, var(--color-void-raised) 85%, var(--color-void));
+  border: 1px solid color-mix(in srgb, var(--color-muted) 26%, transparent);
+  border-radius: var(--radius-md);
+}
+.remix-filmstrip-label {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.remix-filmstrip-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.remix-filmstrip-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.55rem;
+  background: var(--color-void);
+  border: 1px solid color-mix(in srgb, var(--color-muted) 28%, transparent);
+  border-radius: var(--radius-sm);
+  font-size: 0.8125rem;
+}
+.remix-filmstrip-item img {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--color-muted) 30%, transparent);
+  flex: 0 0 40px;
+}
+.remix-filmstrip-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.remix-filmstrip-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+/* Clickable image zoom link and native <dialog> lightbox. */
+a.image-zoom {
+  display: inline-block;
+  cursor: zoom-in;
+  max-width: 100%;
+}
+a.image-zoom:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
+dialog.jchain-lightbox {
+  max-width: min(96vw, 72rem);
+  max-height: 94vh;
+  width: fit-content;
+  padding: var(--space-4);
+  background: var(--color-void);
+  color: var(--color-paper);
+  border: 1px solid color-mix(in srgb, var(--color-radioactive) 45%, transparent);
+  border-radius: var(--radius-lg);
+}
+dialog.jchain-lightbox::backdrop {
+  background: color-mix(in srgb, var(--color-void) 86%, transparent);
+}
+.lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+.lightbox-controls {
+  display: flex;
+  gap: var(--space-2);
+}
+.lightbox-controls button {
+  min-height: 36px;
+  padding: 0.25rem 0.65rem;
+}
+.lightbox-stage {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.lightbox-stage img {
+  max-width: min(90vw, 68rem);
+  max-height: 76vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+.lightbox-caption {
+  margin: var(--space-3) 0 0;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+  max-width: 65ch;
+}
+
+/* Inline copy affordances and live status feedback. */
+.copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.copy-status {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--color-radioactive);
+  min-height: 1.2em;
+}
+
+/* Folded secondary actions on /operator. */
+details.operator-more {
+  margin-top: 0.35rem;
+}
+details.operator-more > summary {
+  cursor: pointer;
+  font-size: 0.8125rem;
+  color: var(--color-focus);
+  padding: 0.2rem 0;
+}
+details.operator-more[open] {
+  padding: 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--color-muted) 26%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-void) 60%, transparent);
+}
+
+/* Moderation queue jump navigation. */
+.mod-jump-nav {
+  margin-bottom: var(--space-4);
+}
+
+@media (max-width: 40rem) {
+  .site-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .5rem;
+    padding: .5rem 1rem .75rem;
+  }
+
+  .site .brand { min-height: 44px; justify-self: start; }
+  .site .site-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .25rem;
+    width: 100%;
+  }
+
+  .site .site-nav a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: .4rem .25rem;
+    font-size: .875rem;
+    text-align: center;
+  }
+
+  .site-search { width: 100%; min-width: 0; margin: 0; }
+  .site-search input[type="search"] { min-width: 0; font-size: 1rem; }
+  main { padding-inline: 1rem; }
+  input, select, textarea { font-size: 1rem; }
+
+  /* Fix /clients mobile table card labels so board-feed "by "/"Opened " labels do not leak. */
+  table.catalog.clients td:nth-child(2)::before { content: "What "; }
+  table.catalog.clients td:nth-child(3)::before { content: "Size "; }
+  table.catalog.clients td:nth-child(4)::before { content: "SHA-256 "; }
+
+  /* 44px minimum touch targets on mobile navigation and post links. */
+  .crumbs a,
+  .post-links a,
+  .pager a,
+  .card-board {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-block: 0.25rem;
+  }
+
+  /* Show the full hourly mascot near the top instead of below a long introduction. */
+  .home .intro { gap: 1rem; margin-bottom: 2rem; }
+  .home .cast-tile { grid-row: 1; max-width: 20rem; }
+  .home .cast-tile img {
+    width: min(100%, 14rem);
+    height: auto;
+    max-height: 14rem;
+    object-fit: contain;
+    margin-inline: auto;
+  }
+  .home .cast-tile figcaption { font-size: .75rem; line-height: 1.5; }
+  .home .lockup { margin-bottom: .75rem; gap: .75rem; flex-wrap: nowrap; }
+  .home .lockup .mark { width: 32px; height: 32px; flex: 0 0 32px; }
+  .home .lockup h1 { font-size: 1.75rem; }
+  .home .tagline { font-size: 1rem; }
+  .home .intro .lede { font-size: 1rem; }
+  .home .cta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .home .cta .button { margin: 0; min-height: 44px; padding: .65rem .4rem; text-align: center; }
+  .home .board-grid { grid-template-columns: minmax(0, 1fr); }
+  .home .board-card { padding: 1rem; }
+  .home .board-card .about { display: block; overflow: visible; }
+  .home .home-section { margin-bottom: 2rem; }
+
+  /* Preserve complete labels and rankings; no horizontal tab or category clipping. */
+  .leaderboard-hub .leaderboard-hero { padding: 1.25rem; }
+  .leaderboard-hub .leaderboard-hero h1 { font-size: clamp(2rem, 9vw, 3rem); }
+  .leaderboard-hub .leaderboard-categories { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .leaderboard-hub .leaderboard-categories a { min-height: 88px; }
+  .leaderboard-hub .leaderboard-categories strong { font-size: 1rem; }
+  .leaderboard-hub .leaderboard-categories span { font-size: .8125rem; }
+  .leaderboard-hub .leaderboard-summary { margin-block: 1.25rem; gap: .75rem; }
+  .leaderboard-hub section { margin-top: 2rem; }
+
+  /* Lineage and comparison keep every panel, with controls sized for thumbs. */
+  .rx-page .rx-header { margin-top: .5rem; margin-bottom: 1.5rem; }
+  .rx-page .rx-header h1 { font-size: clamp(2rem, 9vw, 3rem); overflow-wrap: anywhere; }
+  .rx-page .rx-header-bottom { margin-top: 1rem; gap: .5rem; }
+  .rx-page .rx-header-bottom .tabs { width: 100%; }
+  .rx-page .rx-grid, .rx-page .rx-compare { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .rx-page .rx-jumps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .rx-page .rx-jumps a { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem; min-height: 44px; margin: 0; }
+  .rx-page .rx-jumps span { margin: 0; }
+  .rx-page .rx-caption summary, .rx-page .rx-method summary { min-height: 44px; padding-block: .65rem; }
+  .rx-page .rx-byline a, .rx-page .rx-actions > a, .rx-page .rx-breadcrumb a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .rx-page .rx-actions { gap: .5rem; }
+  .rx-page .rx-actions .rx-action { width: 100%; }
+  .rx-page .rx-trail { grid-template-columns: minmax(0, 1fr); }
+  .rx-page .rx-trail li { padding: 1rem; }
+  .rx-page .rx-trail-image .image { height: 160px; }
+  .rx-page .rx-empty { padding: 1.25rem; }
+}
+
+@media (max-width: 22rem) {
+  .home .cta { grid-template-columns: minmax(0, 1fr); }
+  .leaderboard-hub .leaderboard-categories { grid-template-columns: minmax(0, 1fr); }
+}

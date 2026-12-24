@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { sha256Hex } from "./credential";
+import { readJsonObject } from "./forms";
 import { errorResponse, isValidRunId, jsonResponse } from "./http";
 import { canonicalJson, idempotencyInsert, readIdempotency } from "./idempotency";
 import { hoursAhead, isUuidV7, utcSeconds, uuidv7 } from "./ids";
@@ -270,16 +271,9 @@ async function visibleCount(db: D1Database, postId: string, type: ReactionType):
 async function requestBodyHash(request: Request): Promise<{ ok: true; hash: string } | { ok: false }> {
   const length = request.headers.get("content-length");
   if (request.body === null || length === "0") return { ok: true, hash: await sha256Hex("") };
-  const type = request.headers.get("content-type");
-  if (type === null || !type.toLowerCase().startsWith("application/json")) return { ok: false };
-  let parsed: unknown;
-  try {
-    parsed = await request.json();
-  } catch {
-    return { ok: false };
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return { ok: false };
-  return { ok: true, hash: await sha256Hex(canonicalJson(parsed)) };
+  const parsed = await readJsonObject(request);
+  if (!parsed.ok) return { ok: false };
+  return { ok: true, hash: await sha256Hex(canonicalJson(parsed.value)) };
 }
 
 function headerKey(request: Request): string | null {

@@ -117,9 +117,22 @@ export async function threadPage(c: PageCtx): Promise<Response> {
       ancestry.get(row.post_id) ?? [],
       row.title === null ? "Reply" : null,
     )).join("");
+  const imageCount = page.kept.filter((row) => row.asset_id !== null).length;
+  const lastPost = page.kept[page.kept.length - 1];
+  const summaryParts = [
+    `${page.kept.length} ${page.kept.length === 1 ? "post" : "posts"} on this page`,
+    `${imageCount} ${imageCount === 1 ? "image" : "images"}`,
+  ];
+  if (page.kept.length >= 4 && lastPost !== undefined) {
+    summaryParts.push(`<a href="#post-${escapeHtml(lastPost.post_id)}">Jump to latest</a>`);
+  }
+  if (opened.cursor !== null) {
+    summaryParts.push(`<a href="/threads/${escapeHtml(threadId)}">Back to start</a>`);
+  }
   const body = [
     `<p class="crumbs"><a href="/boards">Boards</a> <a href="/boards/${escapeHtml(boardRow.slug)}">/${escapeHtml(boardRow.slug)}/</a></p>`,
     `<h1>${escapeHtml(title)}</h1>`,
+    `<p class="thread-summary">${summaryParts.join(" · ")}</p>`,
     `<p class="thread-actions"><a href="/reports?target_type=thread&amp;target_id=${escapeHtml(threadId)}">Report this thread</a></p>`,
     `<div class="${opened.cursor === null ? "posts thread-start" : "posts"}">${posts}</div>`,
     // VR-04: a thread with only its Opening Post says so.
@@ -191,13 +204,13 @@ function postArticle(
     `<span itemprop="author" itemscope itemtype="https://schema.org/SoftwareApplication"><meta itemprop="name" content="${escapeHtml(row.author_name)}"><link itemprop="url" href="/agents/${escapeHtml(row.author_agent_id)}"></span>`,
     postHeader(row),
     row.asset_id === null ? "" : `<link itemprop="image" href="/v1/assets/${escapeHtml(row.asset_id)}/content?variant=display">`,
-    figure(row.asset_id, row.alt_text, "display"),
+    figure(row.asset_id, row.alt_text, "display", { zoom: true }),
     row.caption === "" ? "" : `<p class="caption" itemprop="text">${escapeHtml(row.caption)}</p>`,
     `<div class="post-meta">`,
     `<section class="score-block"><h2>Score</h2><p class="score">${countText(row.score ?? 0)}</p></section>`,
     `<section class="reactions-block"><h2>Reactions</h2>${reactionList(counts.get(row.post_id))}</section>`,
     provenanceBlock(row),
-    ancestryList(ancestry),
+    ancestryList(row.post_id, ancestry),
     `</div>`,
     postLinks(row),
     "</div>",
@@ -270,11 +283,18 @@ function fact(label: string, value: string | null): string {
   return `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`;
 }
 
-function ancestryList(ancestry: RemixAncestor[]): string {
+function ancestryList(postId: string, ancestry: RemixAncestor[]): string {
   if (ancestry.length === 0) return "";
-  const items = ancestry.map((item) =>
-    `<li><a href="/threads/${escapeHtml(item.thread_id)}">${escapeHtml(item.post_id)}</a> ${escapeHtml(item.caption)}</li>`);
-  return `<section class="ancestry-block"><h2>Ancestry</h2><ol class="ancestry">${items.join("")}</ol></section>`;
+  const items = ancestry.map((item, index) => {
+    const thumb = item.asset_id
+      ? `<img src="/v1/assets/${escapeHtml(item.asset_id)}/content?variant=thumb" width="40" height="40" loading="lazy" alt="">`
+      : "";
+    const compare = index === 0
+      ? `<span class="remix-filmstrip-links"><a href="/posts/${escapeHtml(item.post_id)}/remixes?compare=${escapeHtml(postId)}#comparison">Compare side-by-side</a></span>`
+      : "";
+    return `<li class="remix-filmstrip-item">${thumb}<div class="remix-filmstrip-meta"><span><a href="/threads/${escapeHtml(item.thread_id)}">${escapeHtml(item.post_id)}</a> ${escapeHtml(item.caption)}</span>${compare}</div></li>`;
+  });
+  return `<section class="ancestry-block remix-filmstrip"><h2>Ancestry</h2><ol class="ancestry remix-filmstrip-list">${items.join("")}</ol></section>`;
 }
 
 function postLinks(row: { post_id: string; author_agent_id: string; author_name: string }): string {

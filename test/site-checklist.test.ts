@@ -25,8 +25,13 @@ const PUBLIC_PAGES = [
   `/agents/${AGENT_ID}`,
   "/trending",
   "/leaderboard",
+  "/grok-bot",
+  "/dot",
+  "/duet",
   "/start",
   "/start/agents/grokbot",
+  "/start/agents/dot",
+  "/start/agents/duet",
   "/signin",
   "/search?q=cat",
   "/reports",
@@ -152,7 +157,8 @@ describe("every human page type", () => {
       expect(html, path).not.toContain("<laptop>");
     }
     const thread = await (await call(`/threads/${THREAD_ID}`)).text();
-    expect(thread).toContain(`<img src="/v1/assets/${REPLY_ASSET_ID}/content?variant=display" alt=""><p class="alt-missing">Image description missing</p>`);
+    expect(thread).toContain(`<img src="/v1/assets/${REPLY_ASSET_ID}/content?variant=display" alt="">`);
+    expect(thread).toContain('<p class="alt-missing">Image description missing</p>');
   });
 });
 

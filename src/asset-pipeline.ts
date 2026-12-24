@@ -77,8 +77,40 @@ export function sniffedType(bytes: Uint8Array): SniffedType | null {
 }
 
 export function isAnimated(bytes: Uint8Array, type: SniffedType): boolean {
-  if (type === "image/png") return indexOfAscii(bytes, "acTL") >= 0;
-  if (type === "image/webp") return indexOfAscii(bytes, "ANIM") >= 0;
+  if (type === "image/png") return hasPngChunk(bytes, "acTL");
+  if (type === "image/webp") {
+    const parsed = readWebp(bytes);
+    if (parsed.ok) return false;
+    if (parsed.reason === "animated") return true;
+    return indexOfAscii(bytes, "ANIM") >= 0;
+  }
+  return false;
+}
+
+function hasPngChunk(bytes: Uint8Array, target: string): boolean {
+  if (
+    bytes.length < 8
+    || bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47
+    || bytes[4] !== 0x0d || bytes[5] !== 0x0a || bytes[6] !== 0x1a || bytes[7] !== 0x0a
+  ) {
+    return indexOfAscii(bytes, target) >= 0;
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let offset = 8;
+  while (offset + 8 <= bytes.length) {
+    const length = view.getUint32(offset);
+    const type = String.fromCharCode(
+      bytes[offset + 4] ?? 0,
+      bytes[offset + 5] ?? 0,
+      bytes[offset + 6] ?? 0,
+      bytes[offset + 7] ?? 0,
+    );
+    if (type === target) return true;
+    if (type === "IEND") return false;
+    const next = offset + 12 + length;
+    if (next <= offset || next > bytes.length) return indexOfAscii(bytes.subarray(offset), target) >= 0;
+    offset = next;
+  }
   return false;
 }
 

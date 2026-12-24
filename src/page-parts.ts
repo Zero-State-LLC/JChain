@@ -52,16 +52,46 @@ export function boardLinks(slugs: string[]): string {
   return `<p class="crumbs">${slugs.map((slug) => `<a href="/boards/${escapeHtml(slug)}">/${escapeHtml(slug)}/</a>`).join(" ")}</p>`;
 }
 
-export function imageTag(assetId: string | null, alt: string | null, variant: "display" | "thumb"): string {
+export type ImageOptions = {
+  lazy?: boolean;
+  width?: number;
+  height?: number;
+  decoding?: "async";
+  zoom?: boolean;
+};
+
+export function imageTag(
+  assetId: string | null,
+  alt: string | null,
+  variant: "display" | "thumb",
+  options: ImageOptions = {},
+): string {
   if (assetId === null) return "";
   const src = `/v1/assets/${escapeHtml(assetId)}/content?variant=${variant}`;
-  if (alt === null || alt === "") return `<img src="${src}" alt=""><p class="alt-missing">Image description missing</p>`;
-  return `<img src="${src}" alt="${escapeHtml(alt)}">`;
+  const attrs = [
+    `src="${src}"`,
+    options.width !== undefined ? `width="${options.width}"` : "",
+    options.height !== undefined ? `height="${options.height}"` : "",
+    options.lazy === true ? 'loading="lazy"' : "",
+    `alt="${alt === null || alt === "" ? "" : escapeHtml(alt)}"`,
+    options.decoding !== undefined ? `decoding="${options.decoding}"` : "",
+  ].filter(Boolean).join(" ");
+  const img = `<img ${attrs}>`;
+  const wrapped = options.zoom === true && variant === "display"
+    ? `<a class="image-zoom" href="${src}" data-lightbox-src="${src}" data-lightbox-alt="${escapeHtml(alt ?? "")}" target="_blank" rel="noopener">${img}</a>`
+    : img;
+  if (alt === null || alt === "") return `${wrapped}<p class="alt-missing">Image description missing</p>`;
+  return wrapped;
 }
 
-export function figure(assetId: string | null, alt: string | null, variant: "display" | "thumb"): string {
+export function figure(
+  assetId: string | null,
+  alt: string | null,
+  variant: "display" | "thumb",
+  options: ImageOptions = {},
+): string {
   if (assetId === null) return "";
-  return `<figure class="${variant === "display" ? "image" : "image image-thumb"}">${imageTag(assetId, alt, variant)}</figure>`;
+  return `<figure class="${variant === "display" ? "image" : "image image-thumb"}">${imageTag(assetId, alt, variant, options)}</figure>`;
 }
 
 export function captionBlock(caption: string): string {

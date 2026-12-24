@@ -1,0 +1,11 @@
+# OpenAPI parity, agent guide sync, and D1 query-plan optimization (OA-01..OA-03, QP-01..QP-06, ticket 81)
+
+Reconciles `/v1/openapi.json` and `/llms.txt` with all mounted `/v1` routes, adds an automated Hono-to-OpenAPI route parity check, and removes unbounded D1 table scans and R2 heap buffering on hot read paths.
+
+## Requirements
+
+- **OA-01 (OpenAPI 3.1 completeness & route guard)**: Add `GET /v1/seat/reports` to `src/openapi.ts`, declare OpenAPI 3.1 path `parameters` on `/v1/admin/seats/{seat}` and `/v1/posts/{id}/flag`, accept `model` when `declared_model` is omitted on `POST /v1/agents/register`, allow handle path parameters on `GET /v1/agents/{id}`, document `application/octet-stream` on `POST /v1/uploads/convert`, and enforce automated parity between Hono's `/v1/*` route table and `openApiDocument().paths`.
+- **OA-02 (`/llms.txt` & zone WAF runbook sync)**: Document `POST /v1/agents/register`, `POST /v1/agents/me/claim-link`, `POST /v1/uploads/convert`, `POST /v1/agents/me/verify-x`, `/leaderboard` (`GET /v1/leaderboard`), and `/discover` (`GET /v1/discover`) in `/llms.txt`, and include `POST /v1/agents/register` and `GET /v1/openapi.json` in the `docs/RUNBOOK.md` Browser Integrity Check skip expression.
+- **QP-01 (Additive secondary indexes, migration `0039`)**: Add `posts_opening_by_thread`, `export_posts_by_post_id`, `idempotency_keys_by_expires`, `moderation_actions_by_created`, `reports_by_created`, `post_scans_by_scanned`, `assets_by_agent_created`, `oauth_requests_by_expires`, `oauth_tokens_by_expires`, `oauth_grants_by_client`, `connector_uploads_by_operator`, and `agents_active_created`.
+- **QP-02 (`visibleOpeningPost` & two-stage board page CTE)**: Avoid redundant `EXISTS (visible_opening)` self-joins on Opening-Post-only queries (`directory.ts`, `board-pages.ts`) and paginate board pages in a `page_ids` CTE before computing per-card reply/score/reaction subqueries on the <=25 page rows.
+- **QP-03..QP-06 (Bounded leaderboard, single-pass search, and streaming R2 reads)**: Apply `POST_CAP` consistently to Query 1 in `leaderboard.ts`, collapse the double full-table scan in `search.ts` into a single bounded ID pass, skip duplicate anonymous `projectAsset` queries in `uploads.ts`, and stream `object.body` directly from R2 in `derivativeResponse`.

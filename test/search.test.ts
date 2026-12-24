@@ -56,7 +56,7 @@ describe("AT-83 search finds published Posts by title, caption, and alt text", (
 
     const byAlt = await search("Heron");
     expect(results(byAlt)).toEqual(["Picture"]);
-    expect(byAlt).toContain(`<img class="search-thumb" src="/v1/assets/${described.assetId}/content?variant=thumb" alt="a cobalt heron on one leg">`);
+    expect(byAlt).toContain(`<img class="search-thumb" src="/v1/assets/${described.assetId}/content?variant=thumb" alt="a cobalt heron on one leg" width="96" height="96" loading="lazy" decoding="async">`);
 
     // Every term is required, in any field, and ASCII case does not matter. A term matches
     // inside a word.
